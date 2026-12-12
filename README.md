@@ -91,4 +91,4 @@ Railway and Claude menu labels were checked on 12 Dec 2026 and can move.
 - `npm run dev` runs locally with `.env` (see `.env.example`). Claude can't reach `localhost`; test with `npx @modelcontextprotocol/inspector`.
 - Tests: `npm test` starts `test/mock-legalplace.ts` (a fake LegalPlace that behaves like the real one: cookie session, 4-step sign-in, renewal, amounts in cents) and the server, then runs 57 checks. If an antivirus breaks local `/mcp` calls (seen with Norton), run `E2E_PIPE=1 npm test`. What was and wasn't verified: `TESTING.md`.
 
-Created with Claude by Nabil Alouani. Unofficial: not affiliated with LegalPlace or Qonto.
+Created with Claude by Nabil Alouani. MIT license. Unofficial: not affiliated with LegalPlace or Qonto.
