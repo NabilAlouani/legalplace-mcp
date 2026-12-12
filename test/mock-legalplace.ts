@@ -42,6 +42,8 @@ const app = express();
 app.use(express.json());
 app.use((req, res, next) => {
   if (WAF) { res.status(405).set("x-amzn-waf-action", "captcha").send("captcha"); return; }
+  // Like the real API: every call must say which app it comes from.
+  if (req.path.startsWith("/api/") && !req.headers["lpp-user-origin"]) { res.status(401).json({ message: "Missing user origin request header", error: "Unauthorized", statusCode: 401 }); return; }
   const c = cookies(req);
   const bearer = String(req.headers.authorization ?? "").replace(/^Bearer /, "");
   const a = MODE === "cookie" ? c.access_token : bearer;
@@ -53,7 +55,7 @@ app.use((req, res, next) => {
 app.post("/api/auth/v2/login", (req, res) => {
   const { username, password, deviceId } = req.body ?? {};
   console.log(`mock login deviceId=${deviceId ? "given" : "none"}`);
-  if (username !== EMAIL || password !== PASSWORD) { res.status(401).json({ message: "invalid_credentials" }); return; }
+  if (username !== EMAIL || password !== PASSWORD) { res.status(400).json({ message: "invalid_credentials", error: "Bad Request", statusCode: 400 }); return; }
   const dev = deviceId ?? randomUUID();
   // A trusted browser skips the code: the trust cookie must come back with the same device.
   const t = cookies(req).trust_token;

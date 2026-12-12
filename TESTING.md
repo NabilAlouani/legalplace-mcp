@@ -15,7 +15,7 @@ v0.3 was built from a browser capture whose security headers had been stripped. 
 | Missing receipt = no file and a category that needs one | LegalPlace computes `proofStatus`: `Missing` and `RequiresForceUpload` mean "to provide" | `missing_receipts` uses LegalPlace's own status |
 | Nothing about bot protection | An AWS firewall can answer 405 + `x-amzn-waf-action: captcha` | Detected and explained in plain words. Never solved. |
 
-Also in v0.4: the MCP key works with or without `Bearer ` (Claude's connector dialogs differ), `read` refuses encoded or dotted paths, the server identifies itself honestly (`User-Agent: legalplace-mcp/0.4`), a 401/412 from LegalPlace signs out cleanly and keeps the "trusted device" cookie, the Docker image moved from Node 20 (end of life April 2026) to Node 22.
+Also in v0.4: every call sends `lpp-user-origin: WEB` like the web app (found in the live test below), the MCP key works with or without `Bearer ` (Claude's connector dialogs differ), `read` refuses encoded or dotted paths, the server identifies itself honestly (`User-Agent: legalplace-mcp/0.4`), a 401/412 from LegalPlace signs out cleanly and keeps the "trusted device" cookie, the Docker image moved from Node 20 (end of life April 2026) to Node 22.
 
 ### `npm test`: 57 checks, all passed
 
@@ -30,11 +30,18 @@ Plus: `npm run check` (TypeScript, strict) clean; `npm audit` 0 vulnerabilities;
 
 Windows note: Norton's web shield rewrites local HTTP and HTTPS responses on any path ending in `/mcp`, which breaks local MCP tests. `E2E_PIPE=1 npm test` routes them through a local pipe. Railway is not affected: Claude connects from the internet.
 
-## Not proven until a real sign-in
+## Live test against the real pro.legalplace.fr (12 December 2026)
 
-pro.legalplace.fr cannot be signed into from a test machine without a real account. These can only be confirmed on the first real use:
+The server ran on a Windows PC against the real LegalPlace, and the sign-in went through its own `/connect` page. The account used was a new www.legalplace.fr account with no LegalPlace Pro access, so the test went as far as LegalPlace checking the password.
+
+- **Bug found and fixed.** LegalPlace answered `401 Missing user origin request header` before even checking the password. Its web app sends `lpp-user-origin: WEB` on every call; the server now does too, and the fake LegalPlace enforces it so the tests catch it. Before the fix the sign-in page wrongly said "did not accept this email and password": it now shows LegalPlace's real reason, and the log records it (`sign-in login refused: <status> <reason>`, never the email or password).
+- **After the fix**, LegalPlace answered `400 invalid_credentials`: the request was accepted and the password checked. The same email and password were also refused on LegalPlace's own Pro sign-in page: a www.legalplace.fr account is not a LegalPlace Pro account.
+- **Firewall.** LegalPlace answered through CloudFront with no captcha, from a home connection. Not yet tried from a Railway server.
+
+## Not proven until a real sign-in with a LegalPlace Pro account
 
 - [ ] Sign-in from Railway is not stopped by LegalPlace's firewall (the biggest unknown).
+- [ ] The code step (2FA) and the final step work as read in the web app's code.
 - [ ] LegalPlace sets its session cookies on the server's sign-in exactly as for a browser. If it relied only on the JSON tokens, fallback B covers it.
 - [ ] After an hour, the Railway logs show `renewed, access until …`.
 - [ ] The next sign-in with "Trust this server" ticked asks for no code.

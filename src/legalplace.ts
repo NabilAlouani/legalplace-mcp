@@ -5,6 +5,7 @@
 //   - Sign-in: POST /api/auth/v2/login, then if a code is needed, POST /api/auth/confirmation/confirm/{id}
 //     and POST /api/auth/v2/login/confirm. The first sign-in sends no deviceId; LegalPlace returns one.
 //   - Renewal: on 401 "Token Expired", POST /api/auth/refresh?deviceId=..., no body, then retry once.
+//   - Every call carries "lpp-user-origin: WEB" (the mobile apps send IOS or ANDROID). Without it: 401.
 // The access tokens LegalPlace also returns in the JSON body are kept too and sent as a Bearer header
 // while valid, as a fallback. The password is used once to sign in and never kept.
 
@@ -125,7 +126,7 @@ export class LegalPlace {
   // ---------- one HTTP call to LegalPlace, with cookies ----------
 
   private async call(method: "GET" | "POST", url: URL, body?: unknown, extra: Record<string, string> = {}) {
-    const headers: Record<string, string> = { Accept: "application/json", "User-Agent": USER_AGENT, ...extra };
+    const headers: Record<string, string> = { Accept: "application/json", "User-Agent": USER_AGENT, "lpp-user-origin": "WEB", ...extra };
     const jar = this.liveCookies();
     if (jar.length) headers.Cookie = jar.map(([n, v]) => `${n}=${v}`).join("; ");
     const xsrf = jar.find(([n]) => n === "XSRF-TOKEN")?.[1];
@@ -180,14 +181,16 @@ export class LegalPlace {
   // ---------- sign-in, as the LegalPlace login page does it ----------
 
   private loginError(r: { res: Response; status: number; json: Record<string, unknown> }, step: "login" | "confirm"): LoginError {
+    // LegalPlace's reason, never the email or password: makes a refused sign-in diagnosable from the logs.
+    console.log(`sign-in ${step} refused: ${r.status} ${String(r.json.message ?? "").slice(0, 120)}`);
     if (isWafCaptcha(r.res)) return new LoginError(WAF_MESSAGE);
     const msg = String(r.json.message ?? "").toLowerCase();
     if (msg.includes("recaptcha")) return new LoginError("LegalPlace asked for a captcha check. This server cannot pass one. Try again later.");
     if (r.status === 423) return new LoginError("LegalPlace has locked this account after too many attempts. Unlock it on pro.legalplace.fr first.");
     if (r.status === 429) return new LoginError("Too many attempts on LegalPlace. Wait a few minutes, then try again.");
-    if (step === "login" && (r.status === 400 || r.status === 401)) return new LoginError("LegalPlace did not accept this email and password.");
+    if (step === "login" && msg.includes("invalid_credentials")) return new LoginError("LegalPlace did not accept this email and password.");
     if (step === "confirm" && r.status === 401) return new LoginError("This sign-in request expired on LegalPlace. Start again.");
-    return new LoginError(`LegalPlace answered ${r.status}. Try again in a minute.`);
+    return new LoginError(`LegalPlace refused the sign-in (${r.status}${msg ? `: ${String(r.json.message).slice(0, 80)}` : ""}). Try again in a minute; if it repeats, tell the person who shared this connector.`);
   }
 
   // Step 1. The password goes to LegalPlace in this one request and is then out of scope.
@@ -236,7 +239,8 @@ export class LegalPlace {
     this.s.fresh_at = now();
     this.save();
     if (!this.hasSession()) console.log("signed in, but LegalPlace set no cookie and sent no token: reads will likely fail");
-    console.log(`signed in (${this.liveCookies().length} cookies${this.s.access_token ? ", body token" : ""}), access until ${this.status().access_expires_at ?? "unknown"}`);
+    // Cookie names only, never values: enough to see how LegalPlace keeps the session.
+    console.log(`signed in (cookies: ${this.liveCookies().map(([n]) => n).join(", ") || "none"}${this.s.access_token ? "; body token" : ""}), access until ${this.status().access_expires_at ?? "unknown"}`);
   }
 
   // Signed out for good: forget the session, keep the device id and any "trusted device" cookie.
