@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LegalPlace in Claude: the guide</title>
+<meta name="description" content="Set up, use and fix the LegalPlace connector for Claude: what it does, how to put it online on Railway, how to connect it next to Qonto, what to ask, and what to do when it asks you to sign in again.">
+<style>
+
+/* VOICE: a calm field manual. One idea per screen.
+   IDEA: a wiring drawing. Each plate shows one wire: who talks to whom, with which key.
+   COLOUR and TYPE: white paper, ink, one red accent; Helvetica for prose, mono uppercase labels.
+   LAYOUT: header (kicker, title, sub, pills), stage, footer (progress, nav). */
+:root{
+  color-scheme:light;
+  --paper:#ffffff; --ink:#111111; --ink-2:#6f6f6f; --ink-3:#a8a8a8; --hair:#e7e7e7;
+  --red:#E11900; --red-tint:#fceae6;
+  --green:#1A9E4B; --green-tint:#e9f6ee;
+  --yellow:#FFC400; --yellow-tint:#fff6d6; --yellow-dk:#C99600;
+  --track:#eeeeee;
+  --font:"Helvetica Neue",Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono","Menlo","Consolas","Roboto Mono",monospace;
+  --pad:clamp(16px,2.4vw,42px);
+  --gap:clamp(10px,1.5vh,18px);
+}
+*{box-sizing:border-box;margin:0;padding:0;min-width:0}
+html,body{height:100%}
+body{font-family:var(--font);color:var(--ink);background:var(--paper);display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;font-size:16px;line-height:1.5}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;background:linear-gradient(var(--hair) 1px,transparent 1px) 0 0/100% clamp(36px,4.4vh,52px);opacity:.32}
+body>*{position:relative;z-index:1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding:clamp(12px,2vh,26px) var(--pad) clamp(8px,1.4vh,16px);border-bottom:2px solid var(--ink)}
+.kicker,.mono{font-family:var(--mono);text-transform:uppercase;letter-spacing:.22em;font-size:11px;color:var(--ink-2)}
+.kicker{letter-spacing:.3em}
+h1{font-weight:800;font-size:clamp(28px,4.1vw,58px);letter-spacing:-.025em;line-height:.95;margin:6px 0 6px}
+.dot{color:var(--red)}
+.sub{color:var(--ink-2);max-width:112ch;font-size:clamp(14px,1.25vw,17px);line-height:1.35}
+.pills{display:flex;flex-direction:column;gap:6px;align-items:flex-end;flex:none}
+.pill{display:flex;align-items:center;gap:8px;border:2px solid var(--ink);padding:6px 10px;font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;white-space:nowrap}
+.pill.date{border-color:var(--ink-3);color:var(--ink-2);font-size:10px;padding:3px 8px}
+.led{width:8px;height:8px;background:var(--red);display:inline-block}
+#stage{flex:1;position:relative;overflow:hidden}
+.slide{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:clamp(14px,2.4vh,30px) var(--pad);-webkit-overflow-scrolling:touch}
+.two{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.15fr);gap:clamp(18px,3vw,48px);min-height:100%;align-items:start}
+.two.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.two.wide{grid-template-columns:minmax(0,.8fr) minmax(0,1.5fr)}
+.one{max-width:1280px;min-height:100%}
+.txt{display:flex;flex-direction:column;gap:var(--gap);font-size:clamp(15px,1.15vw,17px)}
+.txt p{max-width:62ch}
+.lede{font-size:clamp(17px,1.55vw,22px);line-height:1.35;font-weight:500;max-width:46ch}
+.fig{border:2px solid var(--ink);background:var(--paper);position:relative;padding:clamp(10px,1.4vw,18px);display:flex;flex-direction:column;gap:10px}
+.fig svg{width:100%;height:auto;display:block;overflow:visible;max-height:56vh}
+.figcap{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-2);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.figcap b{color:var(--ink);font-weight:700}
+.tag{font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;border:1.5px solid var(--ink);padding:2px 6px;display:inline-block;white-space:nowrap}
+.tag.red{border-color:var(--red);color:var(--red)}.tag.green{border-color:var(--green);color:var(--green)}.tag.grey{border-color:var(--ink-3);color:var(--ink-2)}.tag.yel{border-color:var(--yellow-dk);color:var(--yellow-dk)}
+.ill{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2)}
+.ill::before{content:"◇ "}
+.src{font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--ink-2);text-transform:uppercase}
+.src a{color:var(--ink-2)}
+[data-s]{opacity:0;visibility:hidden}
+[data-s].on{opacity:1;visibility:visible}
+[data-o]:not(.on){display:none!important}
+
+/* text blocks */
+.def{border:2px solid var(--ink);padding:10px 14px;display:grid;gap:4px;background:var(--paper)}
+.def .hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.def .term{font-family:var(--mono);font-weight:700;font-size:clamp(15px,1.3vw,19px);letter-spacing:.06em;text-transform:uppercase}
+.def .full{font-size:14px;color:var(--ink-2)}
+.def p{font-size:clamp(14px,1.05vw,15.5px);line-height:1.42}
+.def.red{border-color:var(--red)}
+.defs{display:grid;gap:10px}
+.analogy{border:2px dashed var(--ink);padding:10px 14px;font-size:clamp(14px,1.08vw,16px)}
+.analogy::before{content:"ANALOGY";display:block;font-family:var(--mono);font-size:10px;letter-spacing:.22em;color:var(--ink-2);margin-bottom:4px}
+.key{border-left:6px solid var(--red);padding:6px 0 6px 12px;font-weight:600;font-size:clamp(15px,1.25vw,18px);line-height:1.35;max-width:62ch}
+.why{font-size:14px;color:var(--ink-2)}
+ul.list,ol.list{list-style:none;display:grid;gap:6px}
+ul.list li{padding-left:18px;position:relative}
+ul.list li::before{content:"";position:absolute;left:2px;top:.62em;width:7px;height:7px;background:var(--ink)}
+ul.list li.r::before{background:var(--red)}
+ul.list li.gr::before{background:var(--green)}
+code.i{font-family:var(--mono);font-size:.88em;background:var(--track);padding:1px 5px;overflow-wrap:anywhere}
+.g{font:inherit;color:inherit;background:none;border:0;border-bottom:1.5px dotted var(--ink);cursor:help;padding:0;line-height:inherit}
+.g:hover{background:var(--yellow-tint)}
+.box{border:2px solid var(--ink);padding:12px 14px;display:grid;gap:6px;align-content:start}
+.box h4{font-family:var(--mono);font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;font-weight:700}
+.box.red{border-color:var(--red)}.box.red h4{color:var(--red)}
+.box.green{border-color:var(--green)}.box.green h4{color:var(--green)}
+.box.dash{border-style:dashed}
+.box p,.box li{font-size:14.5px}
+.cols3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+.cols2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:760px){.cols2{grid-template-columns:minmax(0,1fr)}}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
+.stat{border:2px solid var(--ink);padding:12px;display:grid;gap:2px}
+.stat .v{font-size:clamp(24px,2.5vw,36px);white-space:nowrap;font-weight:800;letter-spacing:-.02em;line-height:1}
+.stat .l{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2)}
+
+/* controls */
+.btn{font-family:var(--mono);text-transform:uppercase;letter-spacing:.16em;font-size:11.5px;border:2px solid var(--ink);background:var(--paper);color:var(--ink);padding:10px 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:transform .12s}
+.btn:hover{transform:translateY(-1px)}.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff}
+.btn.primary::after{content:" ▸"}
+.btn.back::before{content:"◂ "}
+.btn[disabled]{opacity:.35;cursor:default;transform:none}
+.btn.sm{padding:6px 10px;min-height:36px;font-size:10.5px}
+.btn.ok{border-color:var(--green);color:var(--green)}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.seg{display:inline-flex;border:2px solid var(--ink);flex-wrap:wrap}
+.seg button{font-family:var(--mono);text-transform:uppercase;letter-spacing:.14em;font-size:10.5px;border:0;border-right:2px solid var(--ink);background:var(--paper);padding:8px 10px;min-height:40px;cursor:pointer;color:var(--ink)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.ctl{display:grid;gap:4px}
+.ctl label{display:flex;justify-content:space-between;gap:10px;font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase}
+.ctl label output{color:var(--ink);font-weight:700}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:28px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:var(--ink)}
+input[type=range]::-moz-range-track{height:4px;background:var(--ink)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;background:var(--paper);border:2px solid var(--ink);margin-top:-8px}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;background:var(--paper);border:2px solid var(--ink);border-radius:0}
+.field{display:grid;gap:4px}
+.field label{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;justify-content:space-between;gap:8px}
+.field input{font-family:var(--mono);font-size:13px;border:2px solid var(--ink);padding:8px 10px;width:100%;background:var(--paper);color:var(--ink);border-radius:0}
+.field input:focus{outline:none;border-color:var(--red)}
+.chk{display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-size:15px;padding:7px 0;border-bottom:1px solid var(--hair);background:none;border-left:0;border-right:0;border-top:0;font-family:var(--font);text-align:left;color:var(--ink);width:100%}
+.chk .bx{width:18px;height:18px;border:2px solid var(--ink);flex:none;margin-top:2px;display:grid;place-items:center;font-size:12px;color:#fff;font-weight:700}
+.chk[aria-pressed=true] .bx{background:var(--ink)}
+.chk[aria-pressed=true] .bx::after{content:"✓"}
+.chk small{display:block;color:var(--ink-2);font-size:13px}
+
+/* code blocks and terminals */
+.code{border:2px solid var(--ink);position:relative;background:#fafafa}
+.code .clab{display:block;font-family:var(--mono);font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-2);padding:6px 10px 0}
+.code pre{font-family:var(--mono);font-size:12.5px;line-height:1.55;padding:8px 10px 10px;white-space:pre-wrap;overflow-wrap:anywhere;padding-right:78px}
+.code .cp{position:absolute;right:6px;top:6px}
+.shell{border:2px solid var(--ink);background:var(--ink);color:#e9e9e9;font-family:var(--mono);font-size:12.5px;line-height:1.6;padding:10px 12px;min-height:170px;display:grid;align-content:start;gap:1px}
+.shell .p{color:#fff}.shell .p::before{content:"$ ";color:var(--red)}
+.shell .ok{color:#7fd39b}.shell .dim{color:#9a9a9a}
+.shell div{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* quiz */
+.quiz{border:2px solid var(--ink);padding:14px;display:grid;gap:10px;align-content:start}
+.quiz .q{font-weight:700;font-size:clamp(15px,1.2vw,17px);line-height:1.35}
+.quiz .n{font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--ink-2)}
+.quiz .opt{text-align:left;font:inherit;font-size:14.5px;border:2px solid var(--ink);background:var(--paper);padding:9px 12px;cursor:pointer;line-height:1.35;min-height:44px;color:var(--ink)}
+.quiz .opt:hover{background:var(--track)}
+.quiz .opt.ok{background:var(--green-tint);border-color:var(--green)}
+.quiz .opt.no{background:var(--red-tint);border-color:var(--red)}
+.quiz .ex{display:none;font-size:14px;border-top:2px solid var(--ink);padding-top:8px}
+.quiz.done .ex{display:block}
+.quizzes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+
+/* traces and key-value tables */
+.trc{display:grid;gap:4px;font-family:var(--mono);font-size:12.5px}
+.tr3{display:grid;grid-template-columns:104px minmax(0,1fr);gap:10px;padding:6px 8px;border-left:4px solid var(--ink-3);overflow-wrap:anywhere}
+.tr3 .k{font-weight:700;font-size:10.5px;letter-spacing:.12em}
+.tr3.in{border-left-color:var(--red);background:var(--red-tint)}
+.tr3.th{color:var(--ink-2);font-style:italic}
+.tr3.tool{border-left-color:var(--ink)}
+.tr3.obs{border-left-color:var(--green);background:var(--green-tint)}
+.tr3.out{border:2px solid var(--ink);border-left-width:6px;font-weight:700}
+.tr3.bad{border-left-color:var(--red);background:var(--red-tint)}
+.kv{width:100%;border-collapse:collapse;font-size:clamp(14px,1.15vw,16px)}
+.kv td{padding:10px 12px;border-bottom:1px solid var(--hair);vertical-align:top}
+.kv td:first-child{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-2);width:120px;padding-top:13px}
+.kv tr.h td{font-family:var(--font);font-size:clamp(18px,1.8vw,24px);font-weight:800;color:var(--ink);letter-spacing:-.01em;text-transform:none;border-bottom:2px solid var(--ink)}
+/* footer */
+footer{border-top:2px solid var(--ink);padding:8px var(--pad) 10px;display:grid;gap:6px;background:var(--paper)}
+.navrow{display:flex;align-items:center;gap:8px}
+.navrow .sp{flex:1}
+#prog{display:flex;gap:3px;height:10px;cursor:pointer}
+#prog .seg2{flex:1;background:var(--track);position:relative;border:0;padding:0;cursor:pointer}
+#prog .seg2 i{position:absolute;inset:0 auto 0 0;background:var(--ink);width:0}
+#prog .seg2.cur i{background:var(--red)}
+#steps{display:flex;gap:4px;align-items:center}
+#steps i{width:8px;height:8px;border:1.5px solid var(--ink);display:block}
+#steps i.f{background:var(--ink)}
+.foot{display:flex;justify-content:space-between;gap:10px;font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--ink-3);text-transform:uppercase}
+.mark{text-transform:none;letter-spacing:.06em;color:var(--ink-3)}
+.mark::before{content:"";display:inline-block;width:6px;height:6px;background:var(--red);margin-right:6px;vertical-align:middle}
+.foot .crs{color:var(--red);margin-left:10px;text-transform:uppercase;letter-spacing:.14em}
+
+/* overlays */
+.ov{position:fixed;inset:0;z-index:20;background:rgba(255,255,255,.97);display:none;flex-direction:column;padding:var(--pad);gap:12px}
+.ov.open{display:flex}
+.ov .top{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:2px solid var(--ink);padding-bottom:10px}
+.ov .top h2{font-size:clamp(22px,3vw,36px);font-weight:800;letter-spacing:-.02em}
+.ov .body{overflow-y:auto;flex:1}
+.menu{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}
+.menu .chap{border:2px solid var(--ink);padding:10px 12px;display:grid;gap:4px;align-content:start}
+.menu .chap.cur{border-color:var(--red)}
+.menu .chap h3{font-size:17px;font-weight:800}
+.menu .chap button{font:inherit;font-size:14px;text-align:left;background:none;border:0;padding:3px 0;cursor:pointer;color:var(--ink);display:flex;gap:8px}
+.menu .chap button span{font-family:var(--mono);font-size:10px;color:var(--ink-3);padding-top:3px}
+.menu .chap button.cur{color:var(--red);font-weight:700}
+.menu .chap button:hover{text-decoration:underline}
+#gq{font:inherit;font-size:16px;border:2px solid var(--ink);padding:10px 12px;width:min(100%,420px)}
+.glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:10px;margin-top:10px}
+#pop{position:fixed;z-index:30;max-width:min(380px,92vw);border:2px solid var(--ink);background:var(--paper);padding:12px 14px;display:none;box-shadow:6px 6px 0 var(--ink)}
+#pop.open{display:grid;gap:6px}
+#toast{position:fixed;z-index:40;left:50%;bottom:90px;transform:translateX(-50%);border:2px solid var(--ink);background:var(--paper);padding:8px 14px;font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;display:none}
+@media (max-width:760px){
+  .two,.two.even,.two.wide{grid-template-columns:minmax(0,1fr)}
+  header{align-items:flex-start}
+  h1{font-size:clamp(26px,8vw,40px)}
+  .sub{font-size:13px;line-height:1.3}
+  .kicker{font-size:10px;letter-spacing:.2em}
+  .pill{padding:4px 7px;font-size:10px}
+  .pill.date{display:none}
+  .hidem{display:none}
+  .navrow .btn{padding:8px 10px;letter-spacing:.1em}
+}
+
+.doors{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.door{font:inherit;color:var(--ink);text-align:left;border:2px solid var(--ink);background:var(--paper);padding:16px;display:flex;flex-direction:column;gap:10px;min-height:clamp(230px,38vh,340px);cursor:pointer;transition:transform .15s}
+.door:hover{transform:translateY(-3px)}
+.door .n{font-family:var(--mono);font-weight:700;font-size:clamp(34px,4vw,56px);line-height:1}
+.door h3{font-size:clamp(20px,2vw,28px);font-weight:800;letter-spacing:-.01em;line-height:1.05}
+.door p{font-size:15px;color:var(--ink-2)}
+.door .meta{margin-top:auto;display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:2px solid var(--ink);padding-top:8px}
+.door .go{font-family:var(--mono);font-size:11px;letter-spacing:.16em}
+.door.hot{border-color:var(--red)}.door.hot .n{color:var(--red)}
+@media(max-width:900px){.doors{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.doors{grid-template-columns:minmax(0,1fr)}.door{min-height:0}}
+.facts{display:grid;gap:8px}
+.fact{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.6fr);gap:16px;border:2px solid var(--ink);padding:12px 14px;align-items:start}
+.fact b{font-size:clamp(15px,1.25vw,18px);line-height:1.3}
+.fact span{font-size:14.5px;color:var(--ink-2)}
+@media(max-width:760px){.fact{grid-template-columns:minmax(0,1fr);gap:4px}}
+.chat{border:2px solid var(--ink);display:grid;gap:8px;padding:12px}
+.msg{max-width:88%;padding:9px 12px;font-size:15px;line-height:1.4;border:2px solid var(--ink)}
+.msg.u{justify-self:end;background:var(--track);border-color:var(--track)}
+.msg.c{justify-self:start}
+.msg.c a{color:var(--red);word-break:break-all}
+.mini{border:2px solid var(--ink);padding:12px;display:grid;gap:8px}
+.mini .in{border:2px solid var(--ink);height:34px;font-family:var(--mono);font-size:12px;display:flex;align-items:center;padding:0 8px;color:var(--ink-2)}
+.mini .go2{background:var(--red);color:#fff;font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-align:center;padding:9px}
+.mini h5{font-size:18px;font-weight:800}
+.tsl{display:grid;gap:5px}.tsb{font:inherit;font-size:14.5px;text-align:left;border:2px solid var(--ink);background:var(--paper);padding:8px 12px;cursor:pointer;display:flex;gap:10px;align-items:center;color:var(--ink)}.tsb[aria-pressed=true]{background:var(--ink);color:#fff}.tsb[aria-pressed=true] .mono{color:var(--ink-3)}
+.dg{display:grid;gap:10px}.dg .rw{display:grid;grid-template-columns:70px minmax(0,1fr);gap:12px;font-size:clamp(15px,1.25vw,18px)}.dg .rw .mono{padding-top:5px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="kicker" id="kick">LegalPlace in Claude</div>
+    <h1 id="ttl">Your books, in Claude<span class="dot">.</span></h1>
+    <div class="sub" id="sub"></div>
+  </div>
+  <div class="pills">
+    <div class="pill"><span class="led"></span><span id="pillTxt">00 / 00</span></div>
+    <div class="pill date" title="Date the facts in this guide were last checked">Checked 12 Dec 2026</div>
+  </div>
+</header>
+<main id="stage" aria-live="polite"></main>
+<footer>
+  <div id="prog" aria-label="Progress by chapter"></div>
+  <div class="navrow">
+    <button class="btn back" id="bPrev">Back</button>
+    <button class="btn sm" id="bHome">Paths</button>
+    <div class="sp"></div>
+    <div id="steps" aria-hidden="true"></div>
+    <button class="btn primary" id="bNext">Next</button>
+  </div>
+  <div class="foot"><span class="hidem">Read-only. Your password is used once, then forgotten.</span><span><span class="mark">by Nabil Alouani</span><span class="crs">LegalPlace MCP</span></span></div>
+</footer>
+<div id="toast" role="status"></div>
+<script>{
+const RM = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const an = (el, k, o = {}) => el.animate(k, { duration: RM ? 1 : (o.d ?? 520), easing: o.e || "cubic-bezier(.45,0,.18,1)", delay: RM ? 0 : (o.delay || 0), fill: "both" });
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = { get(k, d) { try { const v = localStorage.getItem("lpguide:" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("lpguide:" + k, JSON.stringify(v)); } catch (e) { } } };
+const REPO = "https://github.com/NabilAlouani/legalplace-mcp";
+const sAttr = s => (s !== undefined && s !== null) ? ` data-s="${s}"` : "";
+const code = (txt, o = {}) => `<div class="code"${sAttr(o.s)}>${o.label ? `<span class="clab">${o.label}</span>` : ""}<pre>${esc(txt)}</pre><button class="btn sm cp" data-copy>Copy</button></div>`;
+const chk = (key, items) => `<div data-chk="${key}">${items.map(([k, t, d]) => `<button class="chk" data-k="${k}" aria-pressed="false"><span class="bx"></span><span><b>${t}</b>${d ? `<small>${d}</small>` : ""}</span></button>`).join("")}<p class="why" data-note></p></div>`;
+const num = (items) => `<ol class="list">${items.map((t, i) => `<li style="display:flex;gap:10px"><span class="mono" style="color:var(--ink);font-weight:700;padding-top:2px">${i + 1}</span><span>${t}</span></li>`).join("")}</ol>`;
+
+const CH = [{ n: "00", name: "Start" }, { n: "01", name: "Set it up" }, { n: "02", name: "Use it" }, { n: "03", name: "If something breaks" }, { n: "04", name: "Facts to know" }];
+const S = [];
+const add = o => S.push(o);
+
+/* ---------- 00 start ---------- */
+add({ ch: 0, id: "hello", title: "Your books, in Claude", steps: 1,
+  sub: "Ask Claude about your accounting in plain words. It reads your bank (Qonto) and your accounting (LegalPlace ComptaPlace) and answers with both.",
+  html: `<div class="two"><div class="txt">
+    <p class="lede">"Which November payments still need a receipt?" "What is my VAT position?" "How did turnover and charges move this quarter?"</p>
+    <p>Two connectors make that possible. <b>Qonto</b> offers one officially. <b>LegalPlace</b> does not, so this repo gives you yours: a small server that you own, online on Railway, that reads your LegalPlace account for Claude.</p>
+    <div class="key" data-s="1">It only reads. It cannot change anything in LegalPlace, and it never keeps your password.</div>
+  </div>
+  <div class="fig"><div class="figcap"><b>In short</b><span>v0.4 · 12 Dec 2026</span></div>
+    <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+      <div class="stat"><span class="v">2</span><span class="l">Connectors in Claude</span></div>
+      <div class="stat"><span class="v" style="color:var(--red)">1</span><span class="l">Server you own</span></div>
+      <div class="stat"><span class="v">~$5</span><span class="l">Per month on Railway</span></div>
+      <div class="stat"><span class="v" style="color:var(--green)">0</span><span class="l">Changes to your LegalPlace</span></div>
+    </div>
+    <p class="why">Keys: → next, ← back, H paths. Swipe on a phone.</p>
+  </div></div>` });
+
+const PATHS = [
+  { ch: 1, n: "A", t: "Set it up", who: "Once, about 20 minutes. Your Claude can do most of it for you.", tag: "Start here", hot: 1 },
+  { ch: 2, n: "B", t: "Use it", who: "What to ask, and what it can and cannot do.", tag: "Every day" },
+  { ch: 3, n: "C", t: "If something breaks", who: "Signing in again, and a fix for each symptom.", tag: "Now and then" },
+  { ch: 4, n: "D", t: "Facts to know", who: "How it works, where your data goes, what it costs, the limits.", tag: "Good to know" }
+];
+add({ ch: 0, id: "paths", title: "Choose your path", steps: 0,
+  sub: "Four doors. First time? Take A. The Paths button always brings you back here.",
+  html: `<div class="one"><div class="doors" id="doors"></div></div>`,
+  init(el) {
+    $("#doors", el).innerHTML = PATHS.map(p => `<button class="door${p.hot ? " hot" : ""}" data-goch="${p.ch}"><span class="n">${p.n}</span><h3>${p.t}</h3><p>${p.who}</p><span class="meta"><span class="tag${p.hot ? " red" : ""}">${p.tag}</span><span class="go">${S.filter(s => s.ch === p.ch).length} screens ▸</span></span></button>`).join("");
+    $$(".door", el).forEach((d, i) => an(d, [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], { d: 380, delay: 80 * i }));
+  } });
+
+/* ---------- 01 set it up ---------- */
+add({ ch: 1, id: "need", title: "What you need", steps: 0,
+  sub: "Tick as you go. This page remembers, in your browser only.",
+  html: `<div class="two"><div class="txt">${chk("need", [
+    ["lp", "LegalPlace Pro with ComptaPlace", "Your usual email, password and 2FA code."],
+    ["claude", "A paid Claude plan", "Pro or above. Qonto lists Pro, Max, Team or Enterprise for its connector."],
+    ["qonto", "Qonto, as owner or admin", "Or an owner or admin enables Qonto for you in Qonto."],
+    ["pc", "A computer with Node.js 20.12+", "Free from nodejs.org (LTS). Claude Code too, if you let Claude do the setup."],
+    ["rw", "A Railway account", "Created during setup. Hobby plan: $5 a month, usage included."]])}</div>
+  <div class="fig"><div class="figcap"><b>The route</b><span>About 20 minutes</span></div>
+    ${num(["Put the server online (Claude can do it)", "Add two connectors in Claude", "Sign in to LegalPlace once, on your server's page", "Ask your first question"])}
+    <div class="box dash"><h4>Get the files</h4><p>On <a href="${REPO}">the repo page</a>: green <b>Code</b> button › <b>Download ZIP</b>, then unzip. Or with Git:</p></div>
+    ${code(`git clone ${REPO}.git\ncd legalplace-mcp`)}
+  </div></div>` });
+
+add({ ch: 1, id: "claude-does-it", title: "1 · Let Claude put it online", steps: 3,
+  sub: "The repo contains AGENTS.md: step-by-step instructions for Claude Code. It runs the commands and asks you only three things.",
+  html: `<div class="two"><div class="txt">
+    <p class="lede">Open Claude Code in the unzipped folder and paste this:</p>
+    ${code("Follow AGENTS.md in this folder and set this up for me. Keep it simple and ask me only when you need me.")}
+    <p class="why">No Claude Code? Do it by hand on the next screen: same steps, copy and paste.</p>
+  </div>
+  <div class="fig"><div class="figcap"><b>The three moments Claude needs you</b><span>Press Reveal</span></div>
+    <div class="box" data-s="1"><h4>1 · Railway sign-in</h4><p>A browser page opens. Sign in or create the account, pick Hobby if asked, tell Claude when it's done.</p></div>
+    <div class="box" data-s="2"><h4>2 · Two connectors in Claude</h4><p>Claude shows you a URL and a private key to paste in Claude's settings (next screens show where).</p></div>
+    <div class="box" data-s="3"><h4>3 · Your first LegalPlace sign-in</h4><p>On your own server's page, not in the chat. Claude will never ask for your password.</p></div>
+  </div></div>` });
+
+const HAND = [
+  ["Install and sign in to Railway", "npx -y @railway/cli@latest login"],
+  ["Create the project and send the files", "npx -y @railway/cli@latest up --new --name legalplace-mcp --yes --detach"],
+  ["Add storage for the session", "npx -y @railway/cli@latest volume add --service legalplace-mcp --mount-path /data"],
+  ["Make your private key (keep the output)", "node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\""],
+  ["Set the variables (paste your key)", "npx -y @railway/cli@latest variable set --service legalplace-mcp MCP_BEARER=YOUR-KEY DATA_DIR=/data PORT=3000"],
+  ["Get the address (keep it)", "npx -y @railway/cli@latest domain --service legalplace-mcp --port 3000"]
+];
+add({ ch: 1, id: "by-hand", title: "1 · Or by hand", steps: 0,
+  sub: "Six commands in a terminal, from the unzipped folder. The first deploy fails with 'Missing env' until step 5: that's normal.",
+  html: `<div class="two"><div class="txt">${HAND.slice(0, 3).map((h, i) => code(h[1], { label: `${i + 1} · ${h[0]}` })).join("")}</div>
+  <div class="txt">${HAND.slice(3).map((h, i) => code(h[1], { label: `${i + 4} · ${h[0]}` })).join("")}
+    <div class="key">Then open <code class="i">https://your-address/health</code> in a browser. It says <b>ok</b>: the server is online.</div><p class="why">A command says the service is not found? Run <code class="i">npx -y @railway/cli@latest service list</code> and use the name it shows instead of legalplace-mcp.</p></div></div>` });
+
+add({ ch: 1, id: "connect", title: "2 · Add the connectors", steps: 2,
+  sub: "In Claude (claude.ai or the app): Customize › Connectors. One you sign in to, one you point at your server.",
+  html: `<div class="two"><div class="txt">
+    <div class="box"><h4>Qonto · official</h4><p><b>Browse connectors</b> › Qonto › Connect, then sign in on Qonto's page.</p></div>
+    <div class="box red" data-s="1"><h4>LegalPlace · yours</h4><p><b>Add custom connector</b>. Name: LegalPlace. URL: your address followed by <code class="i">/mcp</code>. For sign-in, pick <b>API key</b> (or <b>No sign-in</b>, then <b>Request headers</b>). Send it as <b>Authorization</b> and paste your private key. With or without the word Bearer in front: both work.</p></div>
+    <div class="key" data-s="2">Keep the key private. With the URL, it opens your accounting to whoever has both. Claude can't edit the key later: to change it, remove the connector and add it again.</div>
+    <p class="ill">Claude's menus checked 12 Dec 2026; labels can move.</p>
+  </div>
+  <div class="fig"><div class="figcap"><b>Add custom connector</b><span class="ill">Simplified, not Claude's real screen</span></div>
+    <div class="mini"><span class="mono">Name</span><div class="in">LegalPlace</div><span class="mono">URL</span><div class="in">https://legalplace-mcp-production.up.railway.app/mcp</div><span class="mono">Request header</span><div class="in">Authorization: Bearer  ••••••••••••••••</div></div>
+  </div></div>` });
+
+add({ ch: 1, id: "first", title: "3 · Sign in to LegalPlace once", steps: 3,
+  sub: "Claude asks your server, your server sends a link, you sign in on that page. Your password never goes through the chat.",
+  html: `<div class="two"><div class="txt">
+    <p class="lede">In a new Claude chat, type: <b>Check my LegalPlace connection</b>.</p>
+    ${num(["Claude gives you a link (it works once, for 15 minutes).", "Open it: email, password, then the code LegalPlace sends you.", "Keep <b>Trust this server</b> ticked: fewer codes later.", "The page says <b>Done</b>. Tell Claude <b>done</b>."])}
+  </div>
+  <div class="fig noswipe"><div class="figcap"><b>What it looks like</b><span class="ill">Example</span></div>
+    <div class="chat">
+      <div class="msg u">Check my LegalPlace connection</div>
+      <div class="msg c" data-s="1">Your LegalPlace connection needs a quick sign-in. Open this link (it works once, for 15 minutes): <a>https://…up.railway.app/connect?k=…</a> Then tell me done.</div>
+      <div class="mini" data-s="2"><h5>Reconnect<span class="dot">.</span></h5><div class="in">Email</div><div class="in">Password</div><div class="go2">SIGN IN ▸</div></div>
+      <div class="msg u" data-s="3">done</div>
+      <div class="msg c" data-s="3">Connected. What would you like to look at?</div>
+    </div>
+  </div></div>` });
+
+/* ---------- 02 use it ---------- */
+const ASK = [
+  ["Receipts", "Which transactions from last month still need a receipt in LegalPlace? For each one, check if Qonto already has the receipt attached."],
+  ["VAT", "What is my VAT balance in LegalPlace, and what drove it this quarter?"],
+  ["Month", "Summarise November: turnover, charges, result, biggest expenses, and anything that looks unusual."],
+  ["Search", "Find my SNCF payments since September in LegalPlace and tell me how they are categorised."],
+  ["Accountant", "What would my accountant still be waiting for from me in LegalPlace?"]
+];
+add({ ch: 2, id: "ask", title: "What to ask", steps: 0,
+  sub: "Plain questions work. Copy one to start; Claude chooses the right tools by itself.",
+  html: `<div class="two"><div class="txt">${ASK.slice(0, 3).map(a => code(a[1], { label: a[0] })).join("")}</div>
+  <div class="txt">${ASK.slice(3).map(a => code(a[1], { label: a[0] })).join("")}
+    <div class="key">Claude may ask permission before each lookup. That's normal: say yes, or allow it for the chat.</div></div></div>` });
+
+add({ ch: 2, id: "can", title: "What it can and can't do", steps: 0,
+  sub: "Read-only by design. When something needs fixing, Claude tells you where to do it.",
+  html: `<div class="cols2">
+    <div class="box green"><h4>LegalPlace connector can</h4><ul class="list">${["Read your transactions, with receipt status, category and VAT", "Find payments missing a receipt over any period", "Read your VAT balance", "Read turnover, charges, result, main expenses, cash flow", "List your categories and which need a receipt"].map(t => `<li class="gr">${t}</li>`).join("")}</ul></div>
+    <div class="box red"><h4>It cannot</h4><ul class="list">${["Change, categorise or delete anything in LegalPlace", "Upload a receipt to LegalPlace", "See your password or your 2FA code", "Read another person's LegalPlace"].map(t => `<li class="r">${t}</li>`).join("")}</ul></div>
+    <div class="box"><h4>Qonto's own connector</h4><p>Reads your Qonto transactions and receipts, and can do more (Qonto built it). Use both in the same question.</p></div>
+    <div class="box"><h4>Where things change</h4><p>Categories and receipts: in the LegalPlace app. Bank side: in Qonto. Qonto already syncs into ComptaPlace by itself.</p></div>
+  </div>` });
+
+/* ---------- 03 if something breaks ---------- */
+add({ ch: 3, id: "again", title: "Signing in again", steps: 0,
+  sub: "Sometimes Claude says LegalPlace needs a sign-in. It takes a minute, and you don't need to touch any settings.",
+  html: `<div class="two"><div class="txt">
+    <p class="lede">Open the link Claude gives you, sign in, say "done". That's all.</p>
+    <div class="box"><h4>Why it happens</h4><p>LegalPlace has no API key. Your server stays signed in like a browser does, and renews itself every hour. It needs you again only when the session is really gone: server stopped for more than a day, LegalPlace signed you out, or you changed your password.</p></div>
+  </div>
+  <div class="txt">
+    <div class="box"><h4>Good to know</h4><ul class="list"><li>A link works once, for 15 minutes. Expired? Ask Claude: "reconnect LegalPlace".</li><li>"Trust this server" asks LegalPlace to remember it for 90 days, so you may skip the code.</li><li>Never paste your password or code into the chat. If Claude ever asks, say no.</li></ul></div>
+  </div></div>` });
+
+const TS = [
+  ["Claude says the connector can't connect", "The server is not reachable.", "Open https://your-address/health. No ok? Railway › your project › Logs. The URL in Claude must end with /mcp."],
+  ["Claude says unauthorized", "The key in Claude doesn't match the server's.", "Claude can't edit it: Customize › Connectors › LegalPlace › Remove, then add it again with the key pasted exactly (header Authorization). See the key again in Railway › Variables › MCP_BEARER."],
+  ["Claude asks you to sign in every hour", "The server couldn't renew the session.", "Railway › your project › Logs: find the line that starts with 'renewal' or 'signed out' and send it to the person who shared the repo."],
+  ["The sign-in page mentions a captcha", "LegalPlace's firewall asked for a captcha. A server can't solve one, by design.", "Try again in an hour. If it keeps happening, LegalPlace is blocking server sign-ins: tell the person who shared the repo."],
+  ["Answers end with 'truncated'", "The period was too big for one answer.", "Ask for one month, or one page at a time."],
+  ["The sign-in page says the link expired", "Links work once, for 15 minutes.", "Ask Claude for a new link."],
+  ["The page says LegalPlace didn't accept your password", "Same email and password as on legalplace.fr.", "Try them on legalplace.fr first. If they work there, start again from a new link."],
+  ["Everything worked, now many errors", "LegalPlace changed its website's private API.", "Tell the person who shared the repo. Nothing on your side is broken."]
+];
+add({ ch: 3, id: "fix", title: "When it breaks", steps: 0,
+  sub: "Pick what you see. You get the cause and the fix.",
+  html: `<div class="two"><div class="txt"><div class="tsl">${TS.map((t, i) => `<button class="tsb" data-i="${i}"><span class="mono">${String(i + 1).padStart(2, "0")}</span>${t[0]}</button>`).join("")}</div></div>
+  <div class="fig noswipe"><div class="figcap"><b>Diagnosis</b><span>Pick a symptom</span></div><div id="tsD"></div>
+    <div class="key" style="margin-top:6px">First reflex: open /health, then ask Claude "check my LegalPlace connection".</div></div></div>`,
+  init(el) {
+    const sel = i => { $$(".tsb", el).forEach((b, j) => b.setAttribute("aria-pressed", i === j)); const t = TS[i]; $("#tsD", el).innerHTML = `<div class="dg"><div class="rw"><span class="mono">Cause</span><span>${t[1]}</span></div><div class="rw"><span class="mono" style="color:var(--green)">Fix</span><span><b>${t[2]}</b></span></div></div>`; an($("#tsD", el), [{ opacity: .3 }, { opacity: 1 }], { d: 250 }); };
+    $$(".tsb", el).forEach(b => b.onclick = () => sel(+b.dataset.i)); sel(0);
+  } });
+
+/* ---------- 04 facts ---------- */
+const FACTS = [
+  ["LegalPlace has no public API", "No developer access and no personal API keys. Your server talks to the same private API the LegalPlace website uses, with your own session."],
+  ["Your password is used once", "It goes to LegalPlace in a single request from the sign-in page, then the server forgets it. It's never stored, never in the chat."],
+  ["The session renews itself", "LegalPlace's pass lasts 1 hour; the server renews it before it runs out. A renewal token lasts 24 hours, so the server must stay on."],
+  ["What is stored, and where", "Only LegalPlace's session (the cookies a browser would keep), in one encrypted file on your Railway server. Unreadable without your private key."],
+  ["Qonto's connector is official", "Built and run by Qonto, with Qonto's own sign-in. Nothing from this repo touches it."],
+  ["Qonto already syncs into ComptaPlace", "LegalPlace pulls your Qonto transactions by itself. This connector reads the accounting side, it doesn't replace that sync."],
+  ["Read-only", "No tool can change anything in LegalPlace."],
+  ["It can break", "LegalPlace may change its private API without notice. The tools then fail loudly; nothing is changed on your account."],
+  ["Personal use", "LegalPlace's terms restrict reusing its site data. This reads your own data, for you. One server per person."],
+  ["Cost", "Railway Hobby: $5 a month, usage included. Your Claude, Qonto and LegalPlace plans stay as they are."]
+];
+add({ ch: 4, id: "facts", title: "Facts to know", steps: 0,
+  sub: "Ten facts, each with what it means for you. Checked on 12 December 2026.",
+  html: `<div class="one"><div class="facts">${FACTS.map(f => `<div class="fact"><b>${f[0]}</b><span>${f[1]}</span></div>`).join("")}</div></div>` });
+
+add({ ch: 4, id: "end", title: "That's all", steps: 0,
+  sub: "Set up once, sign in now and then, ask in plain words.",
+  html: `<div class="two"><div class="txt"><p class="big2" style="font-size:clamp(48px,7vw,96px);font-weight:800;letter-spacing:-.03em;line-height:.92">Ask away<span class="dot">.</span></p>
+    <p class="lede">Questions about the setup: the person who shared this repo. Questions about your books: Claude.</p></div>
+  <div class="fig"><div class="figcap"><b>About this guide</b><span>Version</span></div>
+    <table class="kv"><tr><td>Server</td><td>legalplace-mcp 0.4</td></tr><tr><td>Checked</td><td>12 December 2026</td></tr><tr><td>Repo</td><td><a href="${REPO}">${REPO.replace("https://", "")}</a></td></tr><tr><td>Made by</td><td>Nabil Alouani, created with Claude</td></tr></table>
+    <button class="btn" data-goto="paths" style="justify-self:start">Back to the paths</button></div></div>` });
+
+/* ---------- engine ---------- */
+const stage = $("#stage"), ttl = $("#ttl"), sub = $("#sub"), pill = $("#pillTxt"), bPrev = $("#bPrev"), bNext = $("#bNext"), stepsEl = $("#steps"), prog = $("#prog"), toastEl = $("#toast");
+let cur = -1, step = 0, root = null;
+const toast = t => { toastEl.textContent = t; toastEl.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.style.display = "none", 1400); };
+function paintSteps() { const n = S[cur].steps || 0; stepsEl.innerHTML = n ? Array.from({ length: n }, (_, i) => `<i class="${i < step ? "f" : ""}"></i>`).join("") : ""; bPrev.disabled = cur === 0 && step === 0; bNext.disabled = cur === S.length - 1 && step >= n; bNext.textContent = step < n ? "Reveal" : "Next"; }
+function paintProgress() {
+  prog.innerHTML = CH.map((c, i) => { const list = S.map((x, j) => [x, j]).filter(([x]) => x.ch === i); const first = list[0][1], last = list[list.length - 1][1]; const w = cur > last ? 100 : cur < first ? 0 : ((cur - first + 1) / list.length) * 100; return `<button class="seg2${S[cur].ch === i ? " cur" : ""}" data-c="${i}" aria-label="${c.name}" style="flex:${list.length}"><i style="width:${w}%"></i></button>`; }).join("");
+}
+function wireChecks(el) {
+  $$("[data-chk]", el).forEach(box => { const key = box.dataset.chk, st = store.get(key, {}); const paint = () => { $$(".chk", box).forEach(b => b.setAttribute("aria-pressed", !!st[b.dataset.k])); const n = $$(".chk", box).length, c = $$(".chk", box).filter(b => st[b.dataset.k]).length; $("[data-note]", box).innerHTML = c === n ? `<b style="color:var(--green)">All ${n}. Press Next.</b>` : `${c} / ${n} ready.`; }; $$(".chk", box).forEach(b => b.onclick = () => { st[b.dataset.k] = !st[b.dataset.k]; store.set(key, st); paint(); }); paint(); });
+}
+function reveal(dir) {
+  let newest = null;
+  $$("[data-s]", root).forEach(el => { const on = +el.dataset.s <= step; if (on && !el.classList.contains("on")) { el.classList.add("on"); if (dir >= 0) { an(el, [{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { d: 460 }); newest = el; } } else if (!on) el.classList.remove("on"); });
+  if (newest && root.scrollHeight > root.clientHeight + 4) newest.scrollIntoView({ behavior: RM ? "auto" : "smooth", block: "nearest" });
+  paintSteps();
+}
+function go(i, k = 0, dir = 1) {
+  if (i < 0 || i >= S.length) return;
+  const s = S[i], el = document.createElement("section");
+  el.className = "slide"; el.setAttribute("aria-label", s.title); el.innerHTML = s.html;
+  const old = root; stage.appendChild(el); root = el; cur = i; step = k;
+  if (old) { const dx = dir >= 0 ? 40 : -40; if (RM) old.remove(); else an(old, [{ opacity: 1 }, { opacity: 0, transform: `translateX(${-dx}px)` }], { d: 260 }).onfinish = () => old.remove(); an(el, [{ opacity: 0, transform: `translateX(${dx}px)` }, { opacity: 1, transform: "none" }], { d: 420 }); }
+  $("#kick").textContent = `LegalPlace in Claude · ${CH[s.ch].n} · ${CH[s.ch].name}`;
+  ttl.innerHTML = `${esc(s.title)}<span class="dot">.</span>`; sub.textContent = s.sub || "";
+  pill.textContent = `${String(i + 1).padStart(2, "0")} / ${String(S.length).padStart(2, "0")}`;
+  wireChecks(el); if (s.init) s.init(el);
+  $$("[data-s]", el).forEach(x => { if (+x.dataset.s <= k) x.classList.add("on"); });
+  try { history.replaceState(null, "", "#" + s.id); } catch (e) { }
+  paintSteps(); paintProgress();
+}
+const goId = id => { const i = S.findIndex(s => s.id === id); if (i >= 0) go(i, 0, i > cur ? 1 : -1); };
+const goCh = c => { const i = S.findIndex(s => s.ch === c); if (i >= 0) go(i, 0, i > cur ? 1 : -1); };
+function next() { const n = S[cur].steps || 0; if (step < n) { step++; reveal(1); } else go(cur + 1, 0, 1); }
+function prev() { if (step > 0) { step--; reveal(-1); } else if (cur > 0) go(cur - 1, S[cur - 1].steps || 0, -1); }
+bNext.onclick = next; bPrev.onclick = prev; $("#bHome").onclick = () => goId("paths");
+prog.addEventListener("click", e => { const b = e.target.closest(".seg2"); if (b) goCh(+b.dataset.c); });
+async function copyText(t) { try { await navigator.clipboard.writeText(t); return true; } catch (e) { const ta = document.createElement("textarea"); ta.value = t; ta.style.position = "fixed"; ta.style.opacity = 0; document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand("copy"); } catch (e2) { } ta.remove(); return ok; } }
+document.addEventListener("click", async e => {
+  const cp = e.target.closest("[data-copy]");
+  if (cp) { const ok = await copyText($("pre", cp.closest(".code")).textContent); cp.textContent = ok ? "Copied" : "Select it"; cp.classList.toggle("ok", ok); toast(ok ? "Copied" : "Copy blocked: select the text"); setTimeout(() => { cp.textContent = "Copy"; cp.classList.remove("ok"); }, 1400); return; }
+  const gt = e.target.closest("[data-goto]"); if (gt) return goId(gt.dataset.goto);
+  const gc = e.target.closest("[data-goch]"); if (gc) return goCh(+gc.dataset.goch);
+});
+document.addEventListener("keydown", e => { if (e.target.matches("input,textarea")) return; if (["ArrowRight", "PageDown", " "].includes(e.key)) { e.preventDefault(); next(); } else if (["ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); prev(); } else if (e.key === "h") goId("paths"); });
+let tx = 0, ty = 0, tOk = false;
+stage.addEventListener("touchstart", e => { const t = e.touches[0]; tx = t.clientX; ty = t.clientY; tOk = !e.target.closest(".noswipe,pre"); }, { passive: true });
+stage.addEventListener("touchend", e => { if (!tOk) return; const t = e.changedTouches[0], dx = t.clientX - tx, dy = t.clientY - ty; if (Math.abs(dx) > 60 && Math.abs(dy) < 50) dx < 0 ? next() : prev(); }, { passive: true });
+addEventListener("hashchange", () => { const i = S.findIndex(s => "#" + s.id === location.hash); if (i >= 0 && i !== cur) go(i, 0, i > cur ? 1 : -1); });
+const fi = S.findIndex(s => "#" + s.id === location.hash);
+go(fi >= 0 ? fi : 0, 0, 0);
+}</script></body></html>

@@ -1,0 +1,29 @@
+{
+  "name": "legalplace-mcp",
+  "version": "0.4.0",
+  "description": "Unofficial MCP server that lets Claude read your own LegalPlace Pro / ComptaPlace account, with a reconnect page",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "test": "npm run build && tsx test/e2e.ts",
+    "map": "tsx scripts/map-har.ts",
+    "check": "tsc --noEmit && tsc -p scripts && tsc -p test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "express": "^5.2.1",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^20.19.43",
+    "tsx": "^4.23.13",
+    "typescript": "^5.9.0"
+  }
+}

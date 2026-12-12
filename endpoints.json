@@ -1,0 +1,791 @@
+{
+  "generated_at": "2026-12-12T15:52:50.952Z",
+  "source": "capture of pro.legalplace.fr, 12 Dec 2026 (names and types only)",
+  "api_bases": [
+    "https://pro.legalplace.fr"
+  ],
+  "auth": {
+    "authorization_schemes": [],
+    "cookie_names": [],
+    "extra_headers": [
+      "x-sampling-hash-alg",
+      "x-client-url",
+      "x-client-version",
+      "x-client-sample-rate",
+      "x-client-library",
+      "x-allow-impersonation",
+      "x-amp-user"
+    ],
+    "jwt_lifetime_seconds": 3600,
+    "capture_was_sanitized": true
+  },
+  "login": {
+    "calls": [
+      "GET /api/auth/confirmation/{id} (200)",
+      "POST /api/auth/confirmation/confirm/{id} (201)",
+      "GET /api/auth/informations (304)",
+      "POST /api/auth/v2/login/confirm (200)",
+      "POST /api/auth/v2/login (200)"
+    ],
+    "tokens_in_responses": [
+      {
+        "field": "access_token",
+        "lifetime_seconds": 3600
+      },
+      {
+        "field": "refresh_token",
+        "lifetime_seconds": 86400
+      },
+      {
+        "field": "trust_token",
+        "lifetime_seconds": 7776000
+      }
+    ],
+    "refresh_fields": []
+  },
+  "endpoints": [
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/ampli-api/sdk/v1/decide",
+      "count": 1,
+      "statuses": [
+        200
+      ],
+      "query": [],
+      "request_keys": [],
+      "auth_related": false,
+      "response_shape": {
+        "guide-alerting-pour-les-ar": {
+          "key": "string",
+          "metadata": {
+            "default": "boolean",
+            "evaluationId": "string",
+            "segmentName": "string"
+          }
+        },
+        "guide-votre-espace-domicil": {
+          "key": "string",
+          "metadata": {
+            "evaluationId": "string",
+            "segmentName": "string"
+          },
+          "value": "string"
+        },
+        "survey-csat-outil-de-factur": {
+          "key": "string",
+          "metadata": {
+            "evaluationId": "string",
+            "segmentName": "string"
+          },
+          "value": "string"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/ampli/sr-track",
+      "count": 29,
+      "statuses": [
+        200
+      ],
+      "query": [
+        "device_id",
+        "session_id",
+        "type"
+      ],
+      "request_keys": [
+        "version",
+        "events"
+      ],
+      "auth_related": false
+    },
+    {
+      "method": "POST",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/ampli",
+      "count": 10,
+      "statuses": [
+        200
+      ],
+      "query": [],
+      "request_keys": [
+        "api_key",
+        "events",
+        "options",
+        "client_upload_time",
+        "request_metadata"
+      ],
+      "auth_related": false,
+      "response_shape": {
+        "code": "number",
+        "server_upload_time": "number",
+        "payload_size_bytes": "number",
+        "events_ingested": "number"
+      }
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/account",
+      "count": 5,
+      "statuses": [
+        304
+      ],
+      "query": [
+        "companyId"
+      ],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "PUT",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/analytics/active-company",
+      "count": 1,
+      "statuses": [
+        204
+      ],
+      "query": [],
+      "request_keys": [
+        "companyId"
+      ],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/auth/confirmation/{id}",
+      "count": 1,
+      "statuses": [
+        200
+      ],
+      "query": [],
+      "request_keys": [],
+      "auth_related": true,
+      "response_shape": {
+        "scope": "string",
+        "availableMethods": [
+          {
+            "channel": "string",
+            "label": "string"
+          }
+        ],
+        "target": "string",
+        "channel": "string",
+        "lastResendDate": "string"
+      }
+    },
+    {
+      "method": "POST",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/auth/confirmation/confirm/{id}",
+      "count": 1,
+      "statuses": [
+        201
+      ],
+      "query": [],
+      "request_keys": [
+        "code",
+        "deviceId"
+      ],
+      "auth_related": true,
+      "response_shape": {
+        "expirationDate": "string"
+      }
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/auth/informations",
+      "count": 1,
+      "statuses": [
+        304
+      ],
+      "query": [],
+      "request_keys": [],
+      "auth_related": true
+    },
+    {
+      "method": "POST",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/auth/v2/login/confirm",
+      "count": 1,
+      "statuses": [
+        200
+      ],
+      "query": [],
+      "request_keys": [
+        "authConfirmationRequestId",
+        "isTrustedBrowser",
+        "deviceId"
+      ],
+      "auth_related": true,
+      "response_shape": {
+        "access_token": "jwt",
+        "refresh_token": "jwt",
+        "deviceId": "string",
+        "type": "string",
+        "trust_token": "jwt"
+      }
+    },
+    {
+      "method": "POST",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/auth/v2/login",
+      "count": 1,
+      "statuses": [
+        200
+      ],
+      "query": [],
+      "request_keys": [
+        "username",
+        "password",
+        "deviceId"
+      ],
+      "auth_related": true,
+      "response_shape": {
+        "authConfirmationRequestId": "string",
+        "type": "string",
+        "expirationDate": "string"
+      }
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/categorizable-item/balances",
+      "count": 1,
+      "statuses": [
+        304
+      ],
+      "query": [
+        "companyId"
+      ],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/categorizable-item",
+      "count": 1,
+      "statuses": [
+        304
+      ],
+      "query": [
+        "companyId"
+      ],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/company/{id}/academy",
+      "count": 1,
+      "statuses": [
+        304
+      ],
+      "query": [],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/company/{id}/accounting-impacts",
+      "count": 1,
+      "statuses": [
+        200
+      ],
+      "query": [
+        "startDate",
+        "endDate"
+      ],
+      "request_keys": [],
+      "auth_related": false,
+      "response_shape": {
+        "Turnover": "number",
+        "Charges": "number",
+        "totalResult": "number"
+      }
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/company/{id}/badges",
+      "count": 2,
+      "statuses": [
+        304
+      ],
+      "query": [],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/company/{id}/cash-flow",
+      "count": 1,
+      "statuses": [
+        200
+      ],
+      "query": [
+        "startDate",
+        "endDate"
+      ],
+      "request_keys": [],
+      "auth_related": false,
+      "response_shape": [
+        {
+          "date": "string",
+          "cashInflow": "string",
+          "cashOutflow": "string",
+          "balance": "string"
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/company/{id}/file/{id}",
+      "count": 1,
+      "statuses": [
+        200
+      ],
+      "query": [],
+      "request_keys": [],
+      "auth_related": false,
+      "response_shape": {
+        "id": "string",
+        "fileName": "string",
+        "createdAt": "string",
+        "downloadUrl": "string"
+      }
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/company/{id}/financial-results",
+      "count": 1,
+      "statuses": [
+        200
+      ],
+      "query": [
+        "startDate",
+        "endDate"
+      ],
+      "request_keys": [],
+      "auth_related": false,
+      "response_shape": [
+        {
+          "date": "string",
+          "turnover": "string",
+          "operatingCosts": "string",
+          "notCategorizedCashFlow": "string",
+          "operatingIncome": "string"
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/company/{id}/invoice-turnover",
+      "count": 1,
+      "statuses": [
+        304
+      ],
+      "query": [
+        "startDate",
+        "endDate"
+      ],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/company/{id}/main-expenses",
+      "count": 1,
+      "statuses": [
+        200
+      ],
+      "query": [
+        "startDate",
+        "endDate"
+      ],
+      "request_keys": [],
+      "auth_related": false,
+      "response_shape": {
+        "totalExpenses": "string",
+        "expenses": [
+          {
+            "label": "string",
+            "weight": "string",
+            "amount": "string"
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/company/{id}/postal-mail/unread-count",
+      "count": 2,
+      "statuses": [
+        304
+      ],
+      "query": [],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/company/{id}/referral",
+      "count": 1,
+      "statuses": [
+        400
+      ],
+      "query": [],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/company/{id}/tax-credentials/migration",
+      "count": 2,
+      "statuses": [
+        200
+      ],
+      "query": [],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/company/{id}/user",
+      "count": 1,
+      "statuses": [
+        304
+      ],
+      "query": [],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/company/{id}/vat-balance",
+      "count": 2,
+      "statuses": [
+        304
+      ],
+      "query": [],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/company/{id}/wallet-cash-flow",
+      "count": 1,
+      "statuses": [
+        304
+      ],
+      "query": [
+        "startDate",
+        "endDate"
+      ],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/company/{id}",
+      "count": 1,
+      "statuses": [
+        304
+      ],
+      "query": [],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/company",
+      "count": 1,
+      "statuses": [
+        304
+      ],
+      "query": [],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/feature-flags",
+      "count": 1,
+      "statuses": [
+        304
+      ],
+      "query": [
+        "companyId"
+      ],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/immobilisation/stats",
+      "count": 1,
+      "statuses": [
+        304
+      ],
+      "query": [
+        "companyId"
+      ],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/immobilisation",
+      "count": 1,
+      "statuses": [
+        304
+      ],
+      "query": [
+        "companyId"
+      ],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/onboarding-flow/onboarding-steps",
+      "count": 2,
+      "statuses": [
+        304
+      ],
+      "query": [
+        "companyId"
+      ],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/operation/categories/leaf",
+      "count": 1,
+      "statuses": [
+        304
+      ],
+      "query": [],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/payment-method/creation-suggestion",
+      "count": 1,
+      "statuses": [
+        304
+      ],
+      "query": [
+        "companyId"
+      ],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/sales-channel",
+      "count": 1,
+      "statuses": [
+        304
+      ],
+      "query": [
+        "companyId"
+      ],
+      "request_keys": [],
+      "auth_related": false
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/transaction/{id}",
+      "count": 4,
+      "statuses": [
+        200,
+        304
+      ],
+      "query": [],
+      "request_keys": [],
+      "auth_related": false,
+      "response_shape": {
+        "id": "string",
+        "date": "string",
+        "label": "string",
+        "type": "string",
+        "amount": "number",
+        "status": "string",
+        "balanceType": "string",
+        "accountingStatus": "string",
+        "proofStatus": "string",
+        "operationsStatus": "string",
+        "authorizationType": "null",
+        "comment": "string",
+        "aiMatchingStatus": "string",
+        "inspectionStatus": "string",
+        "proofs": [
+          {
+            "id": "string",
+            "status": "string",
+            "automatchedAt": "null",
+            "file": {
+              "id": "string",
+              "fileName": "string",
+              "createdAt": "string"
+            },
+            "generatedFile": "null"
+          }
+        ],
+        "operations": [
+          {
+            "id": "string",
+            "amount": "string",
+            "transactionDate": "string",
+            "transactionLabel": "string",
+            "vat": "number",
+            "vatForAccountingEntry": "null",
+            "geography": "null",
+            "immobilisation": "boolean",
+            "lastUpdateSource": "string",
+            "categorizationSource": "string",
+            "category": {
+              "id": "string",
+              "label": "string",
+              "fullLabel": "string",
+              "icon": "string",
+              "iconColor": "string",
+              "immobilisationInput": "string",
+              "requiresCategorizableItemWithRole": "null",
+              "requiresVatInput": "boolean",
+              "defaultVatInput": "number",
+              "externalId": "string",
+              "balanceType": "string",
+              "accountingImpact": "string",
+              "categoryVisibility": "string",
+              "proofRequired": "boolean"
+            },
+            "categorizableItem": "null",
+            "immobilisationDetails": "null"
+          }
+        ],
+        "account": {
+          "id": "string",
+          "categorizableItem": "null"
+        },
+        "mileageAllowance": "null"
+      }
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/transaction",
+      "count": 3,
+      "statuses": [
+        200
+      ],
+      "query": [
+        "companyId",
+        "transactionType[]",
+        "lastUpdateSource[]",
+        "categorizationSource[]",
+        "operationsStatus[]",
+        "balanceType[]",
+        "transactionStatus[]",
+        "page",
+        "take",
+        "source"
+      ],
+      "request_keys": [],
+      "auth_related": false,
+      "response_shape": {
+        "data": [
+          {
+            "id": "string",
+            "date": "string",
+            "label": "string",
+            "type": "string",
+            "amount": "number",
+            "status": "string",
+            "balanceType": "string",
+            "accountingStatus": "string",
+            "proofStatus": "string",
+            "operationsStatus": "string",
+            "authorizationType": "null",
+            "comment": "null",
+            "aiMatchingStatus": "string",
+            "proofs": [],
+            "operations": [
+              {
+                "id": "string",
+                "amount": "string",
+                "transactionDate": "string",
+                "transactionLabel": "string",
+                "vat": "number",
+                "vatForAccountingEntry": "null",
+                "geography": "null",
+                "immobilisation": "boolean",
+                "lastUpdateSource": "string",
+                "categorizationSource": "string",
+                "category": "object",
+                "categorizableItem": "null",
+                "immobilisationDetails": "null"
+              }
+            ],
+            "account": {
+              "id": "string",
+              "categorizableItem": "object"
+            },
+            "mileageAllowance": "null"
+          }
+        ],
+        "meta": {
+          "page": "number",
+          "take": "number",
+          "itemCount": "number",
+          "pageCount": "number",
+          "hasPreviousPage": "boolean",
+          "hasNextPage": "boolean"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "origin": "https://pro.legalplace.fr",
+      "template": "/api/user/{id}/kyc-status",
+      "count": 1,
+      "statuses": [
+        304
+      ],
+      "query": [],
+      "request_keys": [],
+      "auth_related": false
+    }
+  ]
+}

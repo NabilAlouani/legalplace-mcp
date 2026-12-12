@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LegalPlace: a 10-minute capture for the maintainer</title>
+<meta name="description" content="Step by step: record what the LegalPlace website loads in Chrome, turn it into a small report with no personal data, and send the report to the maintainer.">
+<style>
+
+/* VOICE: a calm field manual. One idea per screen.
+   IDEA: a wiring drawing. Each plate shows one wire: who talks to whom, with which key.
+   COLOUR and TYPE: white paper, ink, one red accent; Helvetica for prose, mono uppercase labels.
+   LAYOUT: header (kicker, title, sub, pills), stage, footer (progress, nav). */
+:root{
+  color-scheme:light;
+  --paper:#ffffff; --ink:#111111; --ink-2:#6f6f6f; --ink-3:#a8a8a8; --hair:#e7e7e7;
+  --red:#E11900; --red-tint:#fceae6;
+  --green:#1A9E4B; --green-tint:#e9f6ee;
+  --yellow:#FFC400; --yellow-tint:#fff6d6; --yellow-dk:#C99600;
+  --track:#eeeeee;
+  --font:"Helvetica Neue",Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono","Menlo","Consolas","Roboto Mono",monospace;
+  --pad:clamp(16px,2.4vw,42px);
+  --gap:clamp(10px,1.5vh,18px);
+}
+*{box-sizing:border-box;margin:0;padding:0;min-width:0}
+html,body{height:100%}
+body{font-family:var(--font);color:var(--ink);background:var(--paper);display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;font-size:16px;line-height:1.5}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;background:linear-gradient(var(--hair) 1px,transparent 1px) 0 0/100% clamp(36px,4.4vh,52px);opacity:.32}
+body>*{position:relative;z-index:1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding:clamp(12px,2vh,26px) var(--pad) clamp(8px,1.4vh,16px);border-bottom:2px solid var(--ink)}
+.kicker,.mono{font-family:var(--mono);text-transform:uppercase;letter-spacing:.22em;font-size:11px;color:var(--ink-2)}
+.kicker{letter-spacing:.3em}
+h1{font-weight:800;font-size:clamp(28px,4.1vw,58px);letter-spacing:-.025em;line-height:.95;margin:6px 0 6px}
+.dot{color:var(--red)}
+.sub{color:var(--ink-2);max-width:112ch;font-size:clamp(14px,1.25vw,17px);line-height:1.35}
+.pills{display:flex;flex-direction:column;gap:6px;align-items:flex-end;flex:none}
+.pill{display:flex;align-items:center;gap:8px;border:2px solid var(--ink);padding:6px 10px;font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;white-space:nowrap}
+.pill.date{border-color:var(--ink-3);color:var(--ink-2);font-size:10px;padding:3px 8px}
+.led{width:8px;height:8px;background:var(--red);display:inline-block}
+#stage{flex:1;position:relative;overflow:hidden}
+.slide{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:clamp(14px,2.4vh,30px) var(--pad);-webkit-overflow-scrolling:touch}
+.two{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.15fr);gap:clamp(18px,3vw,48px);min-height:100%;align-items:start}
+.two.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.two.wide{grid-template-columns:minmax(0,.8fr) minmax(0,1.5fr)}
+.one{max-width:1280px;min-height:100%}
+.txt{display:flex;flex-direction:column;gap:var(--gap);font-size:clamp(15px,1.15vw,17px)}
+.txt p{max-width:62ch}
+.lede{font-size:clamp(17px,1.55vw,22px);line-height:1.35;font-weight:500;max-width:46ch}
+.fig{border:2px solid var(--ink);background:var(--paper);position:relative;padding:clamp(10px,1.4vw,18px);display:flex;flex-direction:column;gap:10px}
+.fig svg{width:100%;height:auto;display:block;overflow:visible;max-height:56vh}
+.figcap{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-2);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.figcap b{color:var(--ink);font-weight:700}
+.tag{font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;border:1.5px solid var(--ink);padding:2px 6px;display:inline-block;white-space:nowrap}
+.tag.red{border-color:var(--red);color:var(--red)}.tag.green{border-color:var(--green);color:var(--green)}.tag.grey{border-color:var(--ink-3);color:var(--ink-2)}.tag.yel{border-color:var(--yellow-dk);color:var(--yellow-dk)}
+.ill{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2)}
+.ill::before{content:"◇ "}
+.src{font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--ink-2);text-transform:uppercase}
+.src a{color:var(--ink-2)}
+[data-s]{opacity:0;visibility:hidden}
+[data-s].on{opacity:1;visibility:visible}
+[data-o]:not(.on){display:none!important}
+
+/* text blocks */
+.def{border:2px solid var(--ink);padding:10px 14px;display:grid;gap:4px;background:var(--paper)}
+.def .hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.def .term{font-family:var(--mono);font-weight:700;font-size:clamp(15px,1.3vw,19px);letter-spacing:.06em;text-transform:uppercase}
+.def .full{font-size:14px;color:var(--ink-2)}
+.def p{font-size:clamp(14px,1.05vw,15.5px);line-height:1.42}
+.def.red{border-color:var(--red)}
+.defs{display:grid;gap:10px}
+.analogy{border:2px dashed var(--ink);padding:10px 14px;font-size:clamp(14px,1.08vw,16px)}
+.analogy::before{content:"ANALOGY";display:block;font-family:var(--mono);font-size:10px;letter-spacing:.22em;color:var(--ink-2);margin-bottom:4px}
+.key{border-left:6px solid var(--red);padding:6px 0 6px 12px;font-weight:600;font-size:clamp(15px,1.25vw,18px);line-height:1.35;max-width:62ch}
+.why{font-size:14px;color:var(--ink-2)}
+ul.list,ol.list{list-style:none;display:grid;gap:6px}
+ul.list li{padding-left:18px;position:relative}
+ul.list li::before{content:"";position:absolute;left:2px;top:.62em;width:7px;height:7px;background:var(--ink)}
+ul.list li.r::before{background:var(--red)}
+ul.list li.gr::before{background:var(--green)}
+code.i{font-family:var(--mono);font-size:.88em;background:var(--track);padding:1px 5px;overflow-wrap:anywhere}
+.g{font:inherit;color:inherit;background:none;border:0;border-bottom:1.5px dotted var(--ink);cursor:help;padding:0;line-height:inherit}
+.g:hover{background:var(--yellow-tint)}
+.box{border:2px solid var(--ink);padding:12px 14px;display:grid;gap:6px;align-content:start}
+.box h4{font-family:var(--mono);font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;font-weight:700}
+.box.red{border-color:var(--red)}.box.red h4{color:var(--red)}
+.box.green{border-color:var(--green)}.box.green h4{color:var(--green)}
+.box.dash{border-style:dashed}
+.box p,.box li{font-size:14.5px}
+.cols3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+.cols2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:760px){.cols2{grid-template-columns:minmax(0,1fr)}}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
+.stat{border:2px solid var(--ink);padding:12px;display:grid;gap:2px}
+.stat .v{font-size:clamp(24px,2.5vw,36px);white-space:nowrap;font-weight:800;letter-spacing:-.02em;line-height:1}
+.stat .l{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2)}
+
+/* controls */
+.btn{font-family:var(--mono);text-transform:uppercase;letter-spacing:.16em;font-size:11.5px;border:2px solid var(--ink);background:var(--paper);color:var(--ink);padding:10px 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:transform .12s}
+.btn:hover{transform:translateY(-1px)}.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff}
+.btn.primary::after{content:" ▸"}
+.btn.back::before{content:"◂ "}
+.btn[disabled]{opacity:.35;cursor:default;transform:none}
+.btn.sm{padding:6px 10px;min-height:36px;font-size:10.5px}
+.btn.ok{border-color:var(--green);color:var(--green)}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.seg{display:inline-flex;border:2px solid var(--ink);flex-wrap:wrap}
+.seg button{font-family:var(--mono);text-transform:uppercase;letter-spacing:.14em;font-size:10.5px;border:0;border-right:2px solid var(--ink);background:var(--paper);padding:8px 10px;min-height:40px;cursor:pointer;color:var(--ink)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.ctl{display:grid;gap:4px}
+.ctl label{display:flex;justify-content:space-between;gap:10px;font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase}
+.ctl label output{color:var(--ink);font-weight:700}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:28px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:var(--ink)}
+input[type=range]::-moz-range-track{height:4px;background:var(--ink)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;background:var(--paper);border:2px solid var(--ink);margin-top:-8px}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;background:var(--paper);border:2px solid var(--ink);border-radius:0}
+.field{display:grid;gap:4px}
+.field label{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;display:flex;justify-content:space-between;gap:8px}
+.field input{font-family:var(--mono);font-size:13px;border:2px solid var(--ink);padding:8px 10px;width:100%;background:var(--paper);color:var(--ink);border-radius:0}
+.field input:focus{outline:none;border-color:var(--red)}
+.chk{display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-size:15px;padding:7px 0;border-bottom:1px solid var(--hair);background:none;border-left:0;border-right:0;border-top:0;font-family:var(--font);text-align:left;color:var(--ink);width:100%}
+.chk .bx{width:18px;height:18px;border:2px solid var(--ink);flex:none;margin-top:2px;display:grid;place-items:center;font-size:12px;color:#fff;font-weight:700}
+.chk[aria-pressed=true] .bx{background:var(--ink)}
+.chk[aria-pressed=true] .bx::after{content:"✓"}
+.chk small{display:block;color:var(--ink-2);font-size:13px}
+
+/* code blocks and terminals */
+.code{border:2px solid var(--ink);position:relative;background:#fafafa}
+.code .clab{display:block;font-family:var(--mono);font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-2);padding:6px 10px 0}
+.code pre{font-family:var(--mono);font-size:12.5px;line-height:1.55;padding:8px 10px 10px;white-space:pre-wrap;overflow-wrap:anywhere;padding-right:78px}
+.code .cp{position:absolute;right:6px;top:6px}
+.shell{border:2px solid var(--ink);background:var(--ink);color:#e9e9e9;font-family:var(--mono);font-size:12.5px;line-height:1.6;padding:10px 12px;min-height:170px;display:grid;align-content:start;gap:1px}
+.shell .p{color:#fff}.shell .p::before{content:"$ ";color:var(--red)}
+.shell .ok{color:#7fd39b}.shell .dim{color:#9a9a9a}
+.shell div{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* quiz */
+.quiz{border:2px solid var(--ink);padding:14px;display:grid;gap:10px;align-content:start}
+.quiz .q{font-weight:700;font-size:clamp(15px,1.2vw,17px);line-height:1.35}
+.quiz .n{font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--ink-2)}
+.quiz .opt{text-align:left;font:inherit;font-size:14.5px;border:2px solid var(--ink);background:var(--paper);padding:9px 12px;cursor:pointer;line-height:1.35;min-height:44px;color:var(--ink)}
+.quiz .opt:hover{background:var(--track)}
+.quiz .opt.ok{background:var(--green-tint);border-color:var(--green)}
+.quiz .opt.no{background:var(--red-tint);border-color:var(--red)}
+.quiz .ex{display:none;font-size:14px;border-top:2px solid var(--ink);padding-top:8px}
+.quiz.done .ex{display:block}
+.quizzes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+
+/* traces and key-value tables */
+.trc{display:grid;gap:4px;font-family:var(--mono);font-size:12.5px}
+.tr3{display:grid;grid-template-columns:104px minmax(0,1fr);gap:10px;padding:6px 8px;border-left:4px solid var(--ink-3);overflow-wrap:anywhere}
+.tr3 .k{font-weight:700;font-size:10.5px;letter-spacing:.12em}
+.tr3.in{border-left-color:var(--red);background:var(--red-tint)}
+.tr3.th{color:var(--ink-2);font-style:italic}
+.tr3.tool{border-left-color:var(--ink)}
+.tr3.obs{border-left-color:var(--green);background:var(--green-tint)}
+.tr3.out{border:2px solid var(--ink);border-left-width:6px;font-weight:700}
+.tr3.bad{border-left-color:var(--red);background:var(--red-tint)}
+.kv{width:100%;border-collapse:collapse;font-size:clamp(14px,1.15vw,16px)}
+.kv td{padding:10px 12px;border-bottom:1px solid var(--hair);vertical-align:top}
+.kv td:first-child{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-2);width:120px;padding-top:13px}
+.kv tr.h td{font-family:var(--font);font-size:clamp(18px,1.8vw,24px);font-weight:800;color:var(--ink);letter-spacing:-.01em;text-transform:none;border-bottom:2px solid var(--ink)}
+/* footer */
+footer{border-top:2px solid var(--ink);padding:8px var(--pad) 10px;display:grid;gap:6px;background:var(--paper)}
+.navrow{display:flex;align-items:center;gap:8px}
+.navrow .sp{flex:1}
+#prog{display:flex;gap:3px;height:10px;cursor:pointer}
+#prog .seg2{flex:1;background:var(--track);position:relative;border:0;padding:0;cursor:pointer}
+#prog .seg2 i{position:absolute;inset:0 auto 0 0;background:var(--ink);width:0}
+#prog .seg2.cur i{background:var(--red)}
+#steps{display:flex;gap:4px;align-items:center}
+#steps i{width:8px;height:8px;border:1.5px solid var(--ink);display:block}
+#steps i.f{background:var(--ink)}
+.foot{display:flex;justify-content:space-between;gap:10px;font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--ink-3);text-transform:uppercase}
+.mark{text-transform:none;letter-spacing:.06em;color:var(--ink-3)}
+.mark::before{content:"";display:inline-block;width:6px;height:6px;background:var(--red);margin-right:6px;vertical-align:middle}
+.foot .crs{color:var(--red);margin-left:10px;text-transform:uppercase;letter-spacing:.14em}
+
+/* overlays */
+.ov{position:fixed;inset:0;z-index:20;background:rgba(255,255,255,.97);display:none;flex-direction:column;padding:var(--pad);gap:12px}
+.ov.open{display:flex}
+.ov .top{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:2px solid var(--ink);padding-bottom:10px}
+.ov .top h2{font-size:clamp(22px,3vw,36px);font-weight:800;letter-spacing:-.02em}
+.ov .body{overflow-y:auto;flex:1}
+.menu{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}
+.menu .chap{border:2px solid var(--ink);padding:10px 12px;display:grid;gap:4px;align-content:start}
+.menu .chap.cur{border-color:var(--red)}
+.menu .chap h3{font-size:17px;font-weight:800}
+.menu .chap button{font:inherit;font-size:14px;text-align:left;background:none;border:0;padding:3px 0;cursor:pointer;color:var(--ink);display:flex;gap:8px}
+.menu .chap button span{font-family:var(--mono);font-size:10px;color:var(--ink-3);padding-top:3px}
+.menu .chap button.cur{color:var(--red);font-weight:700}
+.menu .chap button:hover{text-decoration:underline}
+#gq{font:inherit;font-size:16px;border:2px solid var(--ink);padding:10px 12px;width:min(100%,420px)}
+.glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:10px;margin-top:10px}
+#pop{position:fixed;z-index:30;max-width:min(380px,92vw);border:2px solid var(--ink);background:var(--paper);padding:12px 14px;display:none;box-shadow:6px 6px 0 var(--ink)}
+#pop.open{display:grid;gap:6px}
+#toast{position:fixed;z-index:40;left:50%;bottom:90px;transform:translateX(-50%);border:2px solid var(--ink);background:var(--paper);padding:8px 14px;font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;display:none}
+@media (max-width:760px){
+  .two,.two.even,.two.wide{grid-template-columns:minmax(0,1fr)}
+  header{align-items:flex-start}
+  h1{font-size:clamp(26px,8vw,40px)}
+  .sub{font-size:13px;line-height:1.3}
+  .kicker{font-size:10px;letter-spacing:.2em}
+  .pill{padding:4px 7px;font-size:10px}
+  .pill.date{display:none}
+  .hidem{display:none}
+  .navrow .btn{padding:8px 10px;letter-spacing:.1em}
+}
+
+/* devtools mock */
+  .dtw{border:2px solid var(--ink);font-family:var(--mono);font-size:11.5px}
+  .dtb{display:flex;border-bottom:2px solid var(--ink)}.dtb span{padding:6px 10px;color:var(--ink-2)}.dtb span.on{color:var(--ink);font-weight:700;border-bottom:3px solid var(--ink)}
+  .dtt{display:flex;gap:12px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--hair);flex-wrap:wrap}
+  .cb{display:flex;gap:6px;align-items:center}.cb i{width:13px;height:13px;border:2px solid var(--ink);display:inline-block}.cb.on i{background:var(--ink)}
+  .flt{display:flex;gap:2px}.flt span{padding:2px 6px;border:1.5px solid transparent}.flt span.on{border-color:var(--ink);background:var(--ink);color:#fff}
+  .exp{margin-left:auto;border:2px solid var(--ink);width:26px;height:26px;display:grid;place-items:center;font-size:14px}
+  .exp.hl{background:var(--red);border-color:var(--red);color:#fff}
+  .hl2{outline:3px solid var(--red);outline-offset:2px}
+  .dth,.dtr{display:grid;grid-template-columns:54px minmax(0,1fr) 50px;gap:8px;padding:4px 10px}
+  .dth{color:var(--ink-2);font-size:10px;letter-spacing:.12em;text-transform:uppercase;border-bottom:1px solid var(--hair)}
+  .dtl{height:220px;overflow:hidden;display:flex;flex-direction:column}
+  .dtr{border-bottom:1px solid var(--hair)}.dtr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dtr.au{background:var(--yellow-tint)}
+  .dtf{border-top:2px solid var(--ink);padding:5px 10px;color:var(--ink-2)}
+
+/* capture page additions */
+#prog .seg2{flex:1}
+.drop{border:2px dashed var(--ink);padding:clamp(18px,3vw,34px);display:grid;gap:8px;place-items:center;text-align:center;cursor:pointer;transition:background .2s}
+.drop.over{background:var(--yellow-tint);border-color:var(--yellow-dk)}
+.drop.done{border-style:solid;border-color:var(--green);background:var(--green-tint)}
+.drop b{font-size:clamp(18px,1.8vw,24px)}
+.rep{font-family:var(--mono);font-size:11.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;border:2px solid var(--ink);background:#fafafa;padding:10px;max-height:46vh;overflow:auto}
+.big2{font-size:clamp(40px,6vw,84px);font-weight:800;letter-spacing:-.03em;line-height:.95}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="kicker" id="kick">LegalPlace MCP · Capture</div>
+    <h1 id="ttl">Ten minutes<span class="dot">.</span></h1>
+    <div class="sub" id="sub"></div>
+  </div>
+  <div class="pills">
+    <div class="pill"><span class="led" id="led"></span><span id="pillTxt">00 / 00</span></div>
+    <div class="pill date">Checked 12 Dec 2026</div>
+  </div>
+</header>
+<main id="stage" aria-live="polite"></main>
+<footer>
+  <div id="prog" aria-label="Progress"></div>
+  <div class="navrow">
+    <button class="btn back" id="bPrev" aria-label="Previous">Back</button>
+    <div class="sp"></div>
+    <div id="steps" aria-hidden="true"></div>
+    <button class="btn primary" id="bNext" aria-label="Next">Next</button>
+  </div>
+  <div class="foot"><span class="hidem">Nothing leaves your computer except the report you check.</span><span><span class="mark">by Nabil Alouani</span><span class="crs">LegalPlace MCP</span></span></div>
+</footer>
+<div id="toast" role="status"></div>
+<script>{
+const RM = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const EASE = "cubic-bezier(.45,0,.18,1)", OVER = "cubic-bezier(.34,1.4,.5,1)";
+const an = (el, k, o = {}) => el.animate(k, { duration: RM ? 1 : (o.d ?? 520), easing: o.e || EASE, delay: RM ? 0 : (o.delay || 0), fill: "both" });
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = { get(k, d) { try { const v = localStorage.getItem("lpcap:" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("lpcap:" + k, JSON.stringify(v)); } catch (e) { } } };
+const sAttr = s => (s !== undefined && s !== null) ? ` data-s="${s}"` : "";
+const chk = (key, items) => `<div data-chk="${key}">${items.map(([k, t, d]) => `<button class="chk" data-k="${k}" aria-pressed="false"><span class="bx"></span><span><b>${t}</b>${d ? `<small>${d}</small>` : ""}</span></button>`).join("")}</div>`;
+let REPORT = null, ANSWERS = store.get("answers", { twofa: "", relogin: "" });
+
+const S = [];
+const add = o => S.push(o);
+
+add({
+  id: "hello", title: "Ten minutes", steps: 2,
+  sub: "Hi. To keep the Claude connector working with LegalPlace, the maintainer needs to see how the LegalPlace website works from the inside. This page walks you through it.",
+  html: `<div class="two">
+  <div class="txt">
+    <p class="lede">LegalPlace has no API, so the connector has to talk to LegalPlace the way its own website does. You record the website once in Chrome, this page turns the recording into a small report, and you send that report to the maintainer.</p>
+    <div class="box green" data-s="1"><h4>What stays on your computer</h4><ul class="list"><li class="gr">The recording itself. It can contain what you typed on the login page, so it never leaves your computer.</li><li class="gr">Your password and your 2FA code.</li><li class="gr">Your data: names, amounts, IBANs.</li></ul></div>
+    <div class="box" data-s="2"><h4>What you send</h4><p>One small file, <b>legalplace-report.json</b>: the list of addresses the website calls and the names of the fields it gets back, like <code class="i">amount: number</code>. You can read it yourself before sending.</p></div>
+  </div>
+  <div class="fig"><div class="figcap"><b>The whole job</b><span>On a computer, in Chrome</span></div>
+    <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <div class="stat"><span class="v">10</span><span class="l">Minutes</span></div>
+      <div class="stat"><span class="v" style="color:var(--green)">0</span><span class="l">Passwords shared</span></div>
+      <div class="stat"><span class="v">1</span><span class="l">File to send</span></div>
+    </div>
+    <ol class="list" style="font-size:16px">${["Get ready", "Open Chrome's recorder", "Sign in to LegalPlace", "Visit a few pages", "Save the recording", "Make the report here", "Check it, send it, delete the recording"].map((t, i) => `<li style="display:flex;gap:10px"><span class="mono" style="color:var(--ink);font-weight:700">${i + 1}</span>${t}</li>`).join("")}</ol>
+  </div></div>`
+});
+
+add({
+  id: "ready", title: "1 · Get ready", steps: 0,
+  sub: "Four things before you start. Tick them: this page remembers.",
+  html: `<div class="two">
+  <div class="txt">${chk("ready", [["pc", "A computer with Google Chrome", "Not a phone. Edge also works: same menus."], ["login", "Your LegalPlace email and password", "And the phone or email where your 2FA code arrives."], ["out", "Signed out of LegalPlace", "If you're signed in, sign out first: we want to record the sign-in."], ["time", "Ten quiet minutes", "No rush. You can pause between steps."]])}<p class="why" id="rdN"></p></div>
+  <div class="fig"><div class="figcap"><b>Why sign out first</b><span>Good to know</span></div>
+    <p style="font-size:16px">The connector has a <b>reconnect page</b>: when your LegalPlace connection expires, Claude gives you a link, you sign in there, and it works again. To keep it working, the maintainer needs to see how LegalPlace's sign-in works: which steps, which code, how long it lasts.</p>
+    <div class="key">Recording your sign-in is the most useful part of the ten minutes.</div>
+  </div></div>`
+});
+
+const DT = [
+  { t: "Open LegalPlace", d: "In Chrome, go to the LegalPlace website, on the sign-in page. Don't sign in yet." },
+  { t: "Open the developer tools", d: "Press the shortcut for your computer (below). A panel opens on the side or at the bottom. Don't worry about all the buttons." },
+  { t: "Click Network", d: "At the top of the panel, click the <b>Network</b> tab. If you don't see it, click <b>»</b> to show more tabs." },
+  { t: "Tick Preserve log", d: "Tick the <b>Preserve log</b> box. It keeps the list when pages change." },
+  { t: "Click Fetch/XHR", d: "Click the <b>Fetch/XHR</b> filter. It hides images and other clutter. Leave this panel open until the end." }
+];
+add({
+  id: "recorder", title: "2 · Open Chrome's recorder", steps: 5,
+  sub: "Chrome has a built-in recorder for what a website loads. Five clicks. Press Reveal for each one.",
+  html: `<div class="two">
+  <div class="txt">
+    ${DT.map((s, i) => `<div class="box" data-o="${i + 1}"><h4>Click ${i + 1} of 5 · ${s.t}</h4><p style="font-size:16px">${s.d}</p></div>`).join("")}
+    <div class="box dash" data-o="0"><h4>What this is</h4><p>The developer tools are part of Chrome. They only look; they don't change anything on LegalPlace or on your computer.</p></div>
+    <div class="box" data-s="2"><h4>The shortcut</h4><div class="seg" role="group" aria-label="Computer"><button aria-pressed="true" data-k="mac">Mac</button><button aria-pressed="false" data-k="win">Windows</button></div><p id="kbd" style="font-size:clamp(18px,1.8vw,24px);font-weight:700;margin-top:6px"></p></div>
+  </div>
+  <div class="fig noswipe"><div class="figcap"><b>What you should see</b><span class="ill">Simplified</span></div>
+    <div class="dtw">
+      <div class="dtb"><span>Elements</span><span>Console</span><span id="dtN">Network</span><span>Sources</span></div>
+      <div class="dtt"><span class="cb" id="dtP"><i></i>Preserve log</span><span class="flt"><span id="dtA">All</span><span id="dtX">Fetch/XHR</span><span>JS</span><span>Img</span></span><span class="exp" title="Export HAR">⤓</span></div>
+      <div class="dth"><span>Method</span><span>Name</span><span>Status</span></div>
+      <div class="dtl" style="height:120px"></div>
+      <div class="dtf">Ready to record</div>
+    </div>
+  </div></div>`,
+  init(el) {
+    const set = k => { $$(".seg button", el).forEach(b => b.setAttribute("aria-pressed", b.dataset.k === k)); $("#kbd", el).textContent = k === "mac" ? "⌘ Cmd + ⌥ Option + I" : "F12, or Ctrl + Shift + I"; store.set("os", k); };
+    $$(".seg button", el).forEach(b => b.onclick = () => set(b.dataset.k));
+    set(store.get("os", /Mac/.test(navigator.platform) ? "mac" : "win"));
+  },
+  onStep(el, k) {
+    $("#dtN", el).classList.toggle("on", k >= 3); $("#dtN", el).classList.toggle("hl2", k === 3);
+    $("#dtP", el).classList.toggle("on", k >= 4); $("#dtP", el).classList.toggle("hl2", k === 4);
+    $("#dtX", el).classList.toggle("on", k >= 5); $("#dtA", el).classList.toggle("on", k < 5); $("#dtX", el).classList.toggle("hl2", k === 5);
+  }
+});
+
+add({
+  id: "signin", title: "3 · Sign in", steps: 2,
+  sub: "Sign in to LegalPlace exactly as usual, with the developer tools still open. Lines will appear in the list: that's the recording.",
+  html: `<div class="two">
+  <div class="txt">
+    <p class="lede">Type your email and password, then the 2FA code, like any other day.</p>
+    <div class="box" data-s="1"><h4>Notice one thing</h4><p style="font-size:16px">How did the code reach you? By SMS, by email, in an authenticator app, or as a notification to approve? You'll be asked on step 6.</p></div>
+    <div class="key" data-s="2">Your password stays between you and LegalPlace. This page never asks for it.</div>
+  </div>
+  <div class="fig"><div class="figcap"><b>The list starts filling</b><span class="ill">Example lines</span></div>
+    <div class="dtw"><div class="dth"><span>Method</span><span>Name</span><span>Status</span></div>
+      <div class="dtl" style="height:auto">${[["POST", "…/login", 200], ["POST", "…/verify", 200], ["GET", "…/me", 200], ["GET", "…/dashboard", 200]].map(r => `<div class="dtr"><span>${r[0]}</span><span>${r[1]}</span><span>${r[2]}</span></div>`).join("")}</div>
+      <div class="dtf">Names will differ. Any lines at all mean it's recording.</div></div>
+    <p class="why">Nothing appears? Check that Network, Preserve log and Fetch/XHR are set (step 2), then sign out and sign in again.</p>
+  </div></div>`
+});
+
+const PAGES = [["dash", "Dashboard (tableau de bord)", "The first page after sign-in."], ["tx", "Transactions, then scroll down", "Scroll until more transactions load, or go to page 2."], ["tx1", "One transaction", "Click any transaction to open its details."], ["rec", "Receipts (justificatifs)", "The list of receipts or missing receipts."], ["vat", "VAT (TVA)", "Your VAT page or declarations."], ["acc", "Accounting status (comptabilité)", "Anything showing what the accountant still needs."], ["docs", "Documents and invoices", "Any documents or invoices section you use."], ["bank", "Bank accounts or Qonto sync", "The page where your bank connection shows."]];
+add({
+  id: "pages", title: "4 · Visit a few pages", steps: 0,
+  sub: "Each page you visit is one more thing Claude will be able to read for you. Tick as you go. Skip what you don't have.",
+  html: `<div class="two">
+  <div class="txt">${chk("pages", PAGES)}<p class="why" id="pgN"></p></div>
+  <div class="txt">
+    <div class="box"><h4>How to visit</h4><ul class="list"><li>Click the page, wait until it has fully loaded.</li><li>Scroll a bit on long lists.</li><li>Open one item in each list.</li><li>Names in French or English, it doesn't matter.</li></ul></div>
+    <div class="key">The more pages you visit, the more useful Claude will be. Two minutes of clicking is plenty.</div>
+    <p class="why">Don't change anything in LegalPlace. Just look.</p>
+  </div></div>`
+});
+
+add({
+  id: "save", title: "5 · Save the recording", steps: 2,
+  sub: "One button saves everything in the list into a file on your computer. That file stays with you.",
+  html: `<div class="two">
+  <div class="txt">
+    <p class="lede">In the Network panel, click the small <b>down-arrow</b> button: <b>Export HAR (sanitized)</b>. Save the file in Downloads.</p>
+    <div class="box" data-s="1"><h4>If the button only says "Export HAR"</h4><p style="font-size:16px">Older Chrome. Use it anyway: the file will contain more private things, which is fine because <b>it never leaves your computer</b>. The report on the next step removes them.</p></div>
+    <div class="box red" data-s="2"><h4>Never send this file</h4><p style="font-size:16px">It ends in <code class="i">.har</code>. It can contain what you typed on the sign-in page and your data. You'll delete it at the end.</p></div>
+  </div>
+  <div class="fig noswipe"><div class="figcap"><b>Where the button is</b><span class="ill">Simplified</span></div>
+    <div class="dtw">
+      <div class="dtb"><span>Elements</span><span>Console</span><span class="on">Network</span><span>Sources</span></div>
+      <div class="dtt"><span class="cb on"><i></i>Preserve log</span><span class="flt"><span>All</span><span class="on">Fetch/XHR</span><span>JS</span></span><span class="exp hl" title="Export HAR (sanitized)">⤓</span></div>
+      <div class="dtf" style="border-top:0">↑ This one, at the right of the toolbar. Hover it: it says Export HAR.</div>
+    </div>
+    <div class="mono" style="color:var(--ink)">File saved: Downloads / app.legalplace.fr.har (or similar)</div>
+  </div></div>`
+});
+
+const TWOFA = [["sms", "SMS"], ["email", "Email"], ["app", "Authenticator app"], ["push", "Notification to approve"], ["unsure", "Not sure"]];
+const RELOG = [["day", "Every day or more"], ["week", "About every week"], ["month", "About every month"], ["rare", "Rarely"], ["unsure", "Not sure"]];
+add({
+  id: "make", title: "6 · Make the report", steps: 0,
+  sub: "Drop the .har file below. This page reads it on your computer, keeps only addresses and field names, and throws the rest away.",
+  html: `<div class="two">
+  <div class="txt">
+    <label class="drop" id="drop" for="file"><span class="mono">Drop the .har file here</span><b id="dropT">or click to choose it in Downloads</b><span class="why" id="dropS">Nothing is uploaded. There is no server behind this page.</span></label>
+    <input type="file" id="file" accept=".har,application/json" hidden>
+    <div class="stats" id="sum" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+  </div>
+  <div class="txt">
+    <div class="box"><h4>How did your 2FA code reach you?</h4><div class="seg" data-q="twofa">${TWOFA.map(([k, t]) => `<button data-k="${k}" aria-pressed="false">${t}</button>`).join("")}</div></div>
+    <div class="box"><h4>How often does LegalPlace ask you to sign in again?</h4><div class="seg" data-q="relogin">${RELOG.map(([k, t]) => `<button data-k="${k}" aria-pressed="false">${t}</button>`).join("")}</div></div>
+    <p class="why" id="mkN"></p>
+  </div></div>`,
+  init(el) {
+    const paintQ = () => { $$(".seg[data-q]", el).forEach(sg => $$("button", sg).forEach(b => b.setAttribute("aria-pressed", ANSWERS[sg.dataset.q] === b.dataset.k))); $("#mkN", el).innerHTML = REPORT ? (ANSWERS.twofa && ANSWERS.relogin ? `<b style="color:var(--green)">Report ready. Press Next to check it.</b>` : "Answer the two questions, then press Next.") : "First, the file."; if (REPORT) REPORT.answers = { ...ANSWERS }; };
+    $$(".seg[data-q] button", el).forEach(b => b.onclick = () => { ANSWERS[b.closest(".seg").dataset.q] = b.dataset.k; store.set("answers", ANSWERS); paintQ(); });
+    const showSum = () => {
+      if (!REPORT) { $("#sum", el).innerHTML = ""; return; }
+      const r = REPORT;
+      $("#drop", el).classList.add("done"); $("#dropT", el).textContent = r.source; $("#dropS", el).textContent = "Read on your computer. You can drop another file to replace it.";
+      $("#sum", el).innerHTML = `<div class="stat"><span class="v">${r.summary.entries}</span><span class="l">Lines in the recording</span></div><div class="stat"><span class="v" style="color:${r.endpoints.length ? "var(--green)" : "var(--red)"}">${r.endpoints.length}</span><span class="l">LegalPlace addresses kept</span></div><div class="stat"><span class="v" style="color:${r.login.calls.length ? "var(--green)" : "var(--red)"}">${r.login.calls.length}</span><span class="l">Sign-in steps found</span></div>`;
+    };
+    const read = f => {
+      if (!f) return;
+      $("#dropT", el).textContent = "Reading…";
+      const fr = new FileReader();
+      fr.onload = () => {
+        try { REPORT = buildReport(JSON.parse(fr.result), f.name); REPORT.answers = { ...ANSWERS }; showSum(); paintQ(); an($("#sum", el), [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { d: 400 });
+          if (!REPORT.endpoints.length) $("#dropS", el).textContent = "No LegalPlace addresses found. Was the recorder open while you browsed LegalPlace? Try steps 2 to 5 again.";
+        } catch (e) { REPORT = null; $("#drop", el).classList.remove("done"); $("#dropT", el).textContent = "That file could not be read"; $("#dropS", el).textContent = "Pick the file ending in .har that Chrome saved in step 5."; showSum(); paintQ(); }
+      };
+      fr.readAsText(f);
+    };
+    $("#file", el).onchange = e => read(e.target.files[0]);
+    const d = $("#drop", el);
+    d.addEventListener("dragover", e => { e.preventDefault(); d.classList.add("over"); });
+    d.addEventListener("dragleave", () => d.classList.remove("over"));
+    d.addEventListener("drop", e => { e.preventDefault(); d.classList.remove("over"); read(e.dataTransfer.files[0]); });
+    showSum(); paintQ();
+  }
+});
+
+add({
+  id: "send", title: "7 · Check it, send it", steps: 0,
+  sub: "Read the report. You should see addresses and words like string or number, nothing about you. Then send it and delete the recording.",
+  html: `<div class="two">
+  <div class="txt">
+    <div class="box" id="ckB"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="dl">Download the report</button><button class="btn" id="cp">Copy it</button></div>
+    <div class="box"><h4>Then</h4><ol class="list">${["Send <b>legalplace-report.json</b> to the maintainer (or paste it in a GitHub issue).", "Delete the <b>.har</b> file from Downloads, and empty the bin.", "Close the developer tools. Done."].map((t, i) => `<li style="display:flex;gap:10px"><span class="mono" style="color:var(--ink);font-weight:700">${i + 1}</span><span>${t}</span></li>`).join("")}</ol></div>
+  </div>
+  <div class="fig"><div class="figcap"><b>The report, exactly as it will be sent</b><span id="rpS"></span></div><pre class="rep" id="rp"></pre></div></div>`,
+  init(el) {
+    if (!REPORT) { $("#ckB", el).innerHTML = `<h4>No report yet</h4><p>Go back to step 6 and drop the .har file.</p><button class="btn sm" id="bk">Back to step 6</button>`; $("#bk", el).onclick = () => go(S.findIndex(s => s.id === "make"), 0, -1); $("#rp", el).textContent = "(empty)"; $("#dl", el).disabled = $("#cp", el).disabled = true; return; }
+    REPORT.answers = { ...ANSWERS };
+    const txt = JSON.stringify(REPORT, null, 2);
+    $("#rp", el).textContent = txt; $("#rpS", el).textContent = `${(txt.length / 1024).toFixed(1)} KB`;
+    const flags = scan(txt);
+    $("#ckB", el).className = "box " + (flags.length ? "red" : "green");
+    $("#ckB", el).innerHTML = flags.length ? `<h4>Look at these before sending</h4><ul class="list">${flags.map(f => `<li class="r">${esc(f)}</li>`).join("")}</ul><p class="why">Probably harmless (an address that contains a word), but you decide. If in doubt, send it anyway and say so.</p>` : `<h4>Automatic check: clean</h4><p>No email, no long number, no token-like text found. Have a quick look on the right anyway.</p>`;
+    $("#dl", el).onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: "application/json" })); a.download = "legalplace-report.json"; document.body.appendChild(a); a.click(); a.remove(); toast("Saved in Downloads"); };
+    $("#cp", el).onclick = async () => { let ok = false; try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); try { ok = document.execCommand("copy"); } catch (e2) { } ta.remove(); } toast(ok ? "Copied" : "Copy blocked: use Download"); };
+  }
+});
+
+add({
+  id: "done", title: "Thank you", steps: 0,
+  sub: "That was the only technical part on your side for now.",
+  html: `<div class="two">
+  <div class="txt">
+    <p class="big2">Done<span class="dot">.</span></p>
+    <p class="lede">With your report, the maintainer can update the connector to match LegalPlace.</p>
+  </div>
+  <div class="fig"><div class="figcap"><b>What happens next</b><span>No action needed now</span></div>
+    <ol class="list" style="font-size:16px">${["The maintainer compares the report with the connector's map of LegalPlace.", "If LegalPlace changed, a new version of the connector follows.", "You update your server with one command (see AGENTS.md, Updating later)."].map((t, i) => `<li style="display:flex;gap:10px"><span class="mono" style="color:var(--ink);font-weight:700">${i + 1}</span><span>${t}</span></li>`).join("")}</ol>
+    <p class="why">Questions? Open an issue on the repo. Report sent and recording deleted? You're all set.</p>
+  </div></div>`
+});
+
+/* ---------- report: same rules as scripts/map-har.ts, plus sign-in clues ---------- */
+const ID_PATTERNS = [[/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "{id}"], [/^\d{4}-\d{2}-\d{2}$/, "{date}"], [/^\d+$/, "{id}"], [/^[0-9a-f]{12,}$/i, "{id}"], [/^[^@/]+@[^@/]+\.[a-z]{2,}$/i, "{email}"], [/^(?=.*\d)[A-Za-z0-9_-]{16,}$/, "{id}"]];
+const templateOf = p => p.split("/").map(seg => { let s; try { s = decodeURIComponent(seg); } catch (e) { s = seg; } const hit = ID_PATTERNS.find(([re]) => re.test(s)); return hit ? hit[1] : seg; }).join("/");
+const JWT_RE = /^(Bearer\s+)?eyJ[\w-]+\.[\w-]+\.[\w-]*$/;
+function jwtInfo(v) { try { const p = JSON.parse(atob(v.replace(/^Bearer\s+/i, "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); return { exp: p.exp, iat: p.iat }; } catch (e) { return null; } }
+function shapeOf(v, d = 0, clues) {
+  if (v === null) return "null";
+  if (Array.isArray(v)) return v.length ? [shapeOf(v[0], d, clues)] : [];
+  if (typeof v === "object") { if (d >= 3) return "object"; const o = {}; for (const [k, x] of Object.entries(v).slice(0, 40)) { if (clues && typeof x === "string" && JWT_RE.test(x)) { const j = jwtInfo(x); clues.tokens.push({ field: k, lifetime_seconds: j && j.exp && j.iat ? j.exp - j.iat : null }); o[k] = "jwt"; continue; } if (clues && /refresh/i.test(k)) clues.refresh.push(k); o[k] = shapeOf(x, d + 1, clues); } return o; }
+  return typeof v;
+}
+const parseJson = (t, enc) => { if (!t) return undefined; try { return JSON.parse(enc === "base64" ? atob(t) : t); } catch (e) { return undefined; } };
+const AUTH_PATH = /(login|signin|sign-in|auth|token|refresh|session|otp|2fa|mfa|verify|connexion)/i;
+const STATIC = new Set(["script", "stylesheet", "image", "font", "media", "document", "manifest", "other"]);
+function buildReport(har, name) {
+  const entries = (har.log && har.log.entries) || [];
+  const groups = new Map(), schemes = new Set(), cookies = new Set(), extra = new Set();
+  const clues = { tokens: [], refresh: [] };
+  let skipped = 0, hadAuthHeader = false;
+  for (const e of entries) {
+    let url; try { url = new URL(e.request.url); } catch (x) { skipped++; continue; }
+    const mime = (e.response.content && e.response.content.mimeType) || "";
+    const isApi = e._resourceType === "xhr" || e._resourceType === "fetch" || mime.includes("json");
+    if (!url.hostname.toLowerCase().includes("legalplace") || !isApi || (e._resourceType && STATIC.has(e._resourceType) && !mime.includes("json"))) { skipped++; continue; }
+    for (const h of e.request.headers || []) { const n = h.name.toLowerCase(); if (n === "authorization") { hadAuthHeader = true; schemes.add(h.value.split(" ")[0] || "(raw)"); } else if (n === "cookie") { h.value.split(";").forEach(c => { const k = c.split("=")[0].trim(); if (k) cookies.add(k); }); } else if (n.startsWith("x-") && n !== "x-requested-with") extra.add(n); }
+    const method = e.request.method.toUpperCase(), template = templateOf(url.pathname), key = `${method} ${url.origin}${template}`;
+    const authRel = AUTH_PATH.test(url.pathname);
+    const g = groups.get(key) || { method, origin: url.origin, template, count: 0, statuses: [], query: [], request_keys: [], auth_related: authRel };
+    g.count++; if (!g.statuses.includes(e.response.status)) g.statuses.push(e.response.status);
+    for (const q of url.searchParams.keys()) if (!g.query.includes(q)) g.query.push(q);
+    const body = parseJson(e.request.postData && e.request.postData.text);
+    if (body && typeof body === "object" && !Array.isArray(body)) for (const k of Object.keys(body)) if (!g.request_keys.includes(k)) g.request_keys.push(k);
+    if (!g.response_shape && e.response.status < 300) { const p = parseJson(e.response.content && e.response.content.text, e.response.content && e.response.content.encoding); if (p !== undefined) g.response_shape = shapeOf(p, 0, authRel ? clues : null); }
+    groups.set(key, g);
+  }
+  const endpoints = [...groups.values()].sort((a, b) => (a.origin + a.template + a.method).localeCompare(b.origin + b.template + b.method));
+  return {
+    generated_at: new Date().toISOString(), source: name, generator: "capture page v1",
+    api_bases: [...new Set(endpoints.map(e => e.origin))],
+    auth: { authorization_schemes: [...schemes], cookie_names: [...cookies], extra_headers: [...extra], jwt_lifetime_seconds: (clues.tokens.find(t => t.lifetime_seconds) || {}).lifetime_seconds || null, capture_was_sanitized: !hadAuthHeader && !cookies.size },
+    login: { calls: endpoints.filter(e => e.auth_related).map(e => `${e.method} ${e.template} (${e.statuses.join("/")})`), tokens_in_responses: clues.tokens, refresh_fields: [...new Set(clues.refresh)] },
+    summary: { entries: entries.length, skipped, endpoints: endpoints.length },
+    answers: { ...ANSWERS },
+    endpoints
+  };
+}
+function scan(txt) {
+  const f = [];
+  const em = txt.match(/[^\s"@/]+@[^\s"@/]+\.[a-z]{2,}/gi); if (em) f.push(`Something that looks like an email: ${[...new Set(em)].slice(0, 3).join(", ")}`);
+  const num = txt.match(/\d{9,}/g); if (num) f.push(`A long number: ${[...new Set(num)].slice(0, 3).join(", ")}`);
+  const iban = txt.match(/\bFR\d{2}[\dA-Z ]{10,}/g); if (iban) f.push("Something that looks like an IBAN");
+  const tok = txt.match(/eyJ[\w-]{10,}/g); if (tok) f.push("Something that looks like a token");
+  return f;
+}
+
+/* ---------- engine ---------- */
+const stage = $("#stage"), ttl = $("#ttl"), sub = $("#sub"), pill = $("#pillTxt"), bPrev = $("#bPrev"), bNext = $("#bNext"), stepsEl = $("#steps"), prog = $("#prog"), toastEl = $("#toast");
+let cur = -1, step = 0, root = null;
+function toast(t) { toastEl.textContent = t; toastEl.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.style.display = "none", 1500); }
+function paintSteps() { const n = S[cur].steps || 0; stepsEl.innerHTML = n ? Array.from({ length: n }, (_, i) => `<i class="${i < step ? "f" : ""}"></i>`).join("") : ""; bPrev.disabled = cur === 0 && step === 0; bNext.disabled = cur === S.length - 1 && step >= n; bNext.textContent = step < n ? "Reveal" : "Next"; }
+function paintProgress() { prog.innerHTML = S.map((s, i) => `<button class="seg2${i === cur ? " cur" : ""}" data-i="${i}" aria-label="${esc(s.title)}"><i style="width:${i <= cur ? 100 : 0}%"></i></button>`).join(""); }
+function wireChecks(el) {
+  $$("[data-chk]", el).forEach(box => { const key = box.dataset.chk, st = store.get(key, {}); const paint = () => { $$(".chk", box).forEach(b => b.setAttribute("aria-pressed", !!st[b.dataset.k])); const n = $$(".chk", box).length, c = $$(".chk", box).filter(b => st[b.dataset.k]).length; const note = $(key === "ready" ? "#rdN" : "#pgN", el); if (note) note.innerHTML = c === n ? `<b style="color:var(--green)">All ${n}. Press Next.</b>` : `${c} / ${n} ticked.`; }; $$(".chk", box).forEach(b => b.onclick = () => { st[b.dataset.k] = !st[b.dataset.k]; store.set(key, st); paint(); }); paint(); });
+}
+function reveal(dir) {
+  let newest = null;
+  $$("[data-s]", root).forEach(el => { const on = +el.dataset.s <= step; if (on && !el.classList.contains("on")) { el.classList.add("on"); if (dir >= 0) { an(el, [{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { d: 460 }); newest = el; } } else if (!on) el.classList.remove("on"); });
+  $$("[data-o]", root).forEach(el => { const on = +el.dataset.o === step; if (on && !el.classList.contains("on")) { el.classList.add("on"); if (dir >= 0) { an(el, [{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { d: 460 }); newest = el; } } else if (!on) el.classList.remove("on"); });
+  if (S[cur].onStep) S[cur].onStep(root, step, dir);
+  if (newest && root.scrollHeight > root.clientHeight + 4) newest.scrollIntoView({ behavior: RM ? "auto" : "smooth", block: "nearest" });
+  paintSteps();
+}
+function go(i, k = 0, dir = 1) {
+  if (i < 0 || i >= S.length) return;
+  const s = S[i], el = document.createElement("section");
+  el.className = "slide"; el.setAttribute("aria-label", s.title); el.innerHTML = s.html;
+  const old = root; stage.appendChild(el); root = el; cur = i; step = k;
+  if (old) { const dx = dir >= 0 ? 40 : -40; if (RM) old.remove(); else an(old, [{ opacity: 1 }, { opacity: 0, transform: `translateX(${-dx}px)` }], { d: 260 }).onfinish = () => old.remove(); an(el, [{ opacity: 0, transform: `translateX(${dx}px)` }, { opacity: 1, transform: "none" }], { d: 420 }); }
+  $("#kick").textContent = `LegalPlace MCP · Capture · ${i + 1} of ${S.length}`;
+  ttl.innerHTML = `${esc(s.title)}<span class="dot">.</span>`; sub.textContent = s.sub || "";
+  pill.textContent = `${String(i + 1).padStart(2, "0")} / ${String(S.length).padStart(2, "0")}`;
+  wireChecks(el);
+  if (s.init) s.init(el);
+  $$("[data-s]", el).forEach(x => { if (+x.dataset.s <= k) x.classList.add("on"); });
+  $$("[data-o]", el).forEach(x => { if (+x.dataset.o === k) x.classList.add("on"); });
+  if (s.onStep) s.onStep(el, k, 0);
+  try { history.replaceState(null, "", "#" + s.id); } catch (e) { }
+  paintSteps(); paintProgress();
+}
+function next() { const n = S[cur].steps || 0; if (step < n) { step++; reveal(1); } else go(cur + 1, 0, 1); }
+function prev() { if (step > 0) { step--; reveal(-1); } else if (cur > 0) go(cur - 1, S[cur - 1].steps || 0, -1); }
+bNext.onclick = next; bPrev.onclick = prev;
+prog.addEventListener("click", e => { const b = e.target.closest(".seg2"); if (b) { const i = +b.dataset.i; go(i, 0, i > cur ? 1 : -1); } });
+document.addEventListener("keydown", e => { if (e.target.matches("input,textarea")) return; if (["ArrowRight", "PageDown", " "].includes(e.key)) { e.preventDefault(); next(); } else if (["ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); prev(); } });
+let tx = 0, ty = 0, tOk = false;
+stage.addEventListener("touchstart", e => { const t = e.touches[0]; tx = t.clientX; ty = t.clientY; tOk = !e.target.closest("input,.noswipe,pre,.drop"); }, { passive: true });
+stage.addEventListener("touchend", e => { if (!tOk) return; const t = e.changedTouches[0], dx = t.clientX - tx, dy = t.clientY - ty; if (Math.abs(dx) > 60 && Math.abs(dy) < 50) dx < 0 ? next() : prev(); }, { passive: true });
+const fi = S.findIndex(s => "#" + s.id === location.hash);
+go(fi >= 0 ? fi : 0, 0, 0);
+}</script></body></html>

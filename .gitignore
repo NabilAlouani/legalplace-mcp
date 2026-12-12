@@ -1,0 +1,7 @@
+node_modules
+dist
+.env
+# Browser captures hold live session tokens. Never commit them.
+*.har
+captures/
+data/
