@@ -96,7 +96,7 @@ const cat = (label: string, proofRequired: boolean, balanceType = "Debit") => ({
 // amount in cents; proofStatus as LegalPlace names it
 const T = (id: string, date: string, label: string, amount: number, proofs: number, category: ReturnType<typeof cat>, proofStatus: string) => ({
   id, date, label, type: amount < 0 ? "Debit" : "Credit", amount, status: "Booked", balanceType: amount < 0 ? "Debit" : "Credit", accountingStatus: "ToReview", proofStatus,
-  operationsStatus: "Categorized", comment: null, aiMatchingStatus: "None",
+  operationsStatus: "Categorized", comment: null as string | null, aiMatchingStatus: "None",
   proofs: Array.from({ length: proofs }, (_, i) => ({ id: `p_${id}_${i}`, status: "Uploaded", file: { id: "f1", fileName: "receipt.pdf", createdAt: date } })),
   operations: [{ id: "op_" + id, amount: String(amount), transactionDate: date, transactionLabel: label, vat: 2000, category }],
   account: { id: "acc_1", categorizableItem: null },
@@ -110,6 +110,7 @@ const TX = [
   T("tx_2", "2026-11-03", "LAPTOP STORE", -64550, 0, cat("Equipment", true), "RequiresForceUpload"),
   T("tx_1", "2026-10-30", "URSSAF", -31200, 1, cat("Social charges", true), "Uploaded"),
 ];
+TX.find((t) => t.id === "tx_3")!.comment = "Facture OVH novembre"; // an existing note, to prove add_notes keeps it
 
 // Test hook: LegalPlace forgets every session (as after a password change) but remembers trusted devices.
 app.post("/__test/forget-sessions", (_q, r) => { access.clear(); refresh.clear(); r.json({ ok: true }); });
@@ -120,6 +121,17 @@ app.get("/api/transaction", guard, (q, r) => {
   r.json({ data: TX.slice(start, start + take), meta: { page, take, itemCount: TX.length, pageCount, hasPreviousPage: page > 1, hasNextPage: page < pageCount } });
 });
 app.get("/api/transaction/:id", guard, (q, r) => { const t = TX.find((x) => x.id === q.params.id); if (t) r.json(t); else r.status(404).json({ message: "Not found" }); });
+// The note field, as the web app saves it: PUT with {comment} only. Anything else in the body is refused,
+// so a passing test proves the server sends nothing but the note.
+app.put("/api/transaction/:id", guard, (q, r) => {
+  const t = TX.find((x) => x.id === q.params.id);
+  const keys = Object.keys(q.body ?? {});
+  console.log(`mock note write ${q.params.id} keys=${keys.join(",")}`);
+  if (!t) { r.status(404).json({ message: "Not found" }); return; }
+  if (keys.join() !== "comment" || typeof q.body.comment !== "string") { r.status(400).json({ message: "only comment expected in this test" }); return; }
+  t.comment = q.body.comment;
+  r.json(t);
+});
 app.get("/api/company/:id/vat-balance", guard, (_q, r) => { r.json({ vatBalance: 124050, collectedVat: 48000, deductableVat: 15000, paymentVat: 0, creditedVat: 0, vatBalanceAtStart: 91050, vatReferenceDate: "2026-01-01" }); });
 app.get("/api/company/:id/accounting-impacts", guard, (_q, r) => { r.json({ Turnover: 240000, Charges: -47348, totalResult: 192652 }); });
 app.get("/api/company/:id/main-expenses", guard, (_q, r) => { r.json({ totalExpenses: "47348", expenses: [{ label: "Social charges", weight: "0.66", amount: "31200" }] }); });

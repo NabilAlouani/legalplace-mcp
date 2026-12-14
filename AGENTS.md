@@ -70,11 +70,17 @@ Generate a secret:
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Keep the output as `<bearer>`. Then:
+Keep the output as `<bearer>`.
+
+**ASK** "One choice before we go on. Should Claude be able to add notes to your LegalPlace transactions, for example to copy the notes you write in Qonto? It could change nothing else: no category, amount, receipt or payment. You can change your mind later. Yes or no?"
+
+Then:
 
 ```
 railway variable set --service <service> MCP_BEARER=<bearer> DATA_DIR=/data PORT=3000
 ```
+
+If the user said yes, add `ALLOW_NOTES=1` at the end of that command. If they are unsure, leave it out: the connector stays read-only.
 
 Railway redeploys by itself.
 
@@ -92,7 +98,7 @@ curl -s https://<domain>/health
 
 It must print `ok`. If not, wait one more minute and retry. Still not `ok`: run `railway logs --service <service> -n 50` and follow "If something fails" below.
 
-The logs should contain `legalplace-mcp listening on :3000, LegalPlace not connected`. "Not connected" is normal: the user signs in at step 8.
+The logs should contain `listening on :3000, LegalPlace not connected` and end with `notes on (add_notes)` if the user said yes at step 5, or `notes off (read-only)` if not. "Not connected" is normal: the user signs in at step 8.
 
 ## Step 7. Connect it in Claude
 
@@ -124,6 +130,7 @@ If the user says the sign-in page mentions a **captcha**: LegalPlace's firewall 
 Tell the user, in plain words:
 
 - Setup is done. Try in Claude: "Which transactions from last month still need a receipt?"
+- If notes are on: try "Copy my Qonto notes from last week to LegalPlace". Claude shows the list first and writes only after they say yes. Suggest trying it on one transaction first and checking it in LegalPlace.
 - If Claude ever says LegalPlace needs a sign-in, they open the link it gives and sign in again. Usually rare.
 - About an hour later, the server renews the session on its own. Optional check: `railway logs --service <service> -n 50` shows `renewed, access until …`. If it shows `renewal refused` or `signed out`, tell the person who shared the repo.
 
@@ -138,6 +145,7 @@ Tell the user, in plain words:
 | Claude says `unauthorized` | The key in Claude doesn't match. Claude can't edit it: remove the connector and add it again, pasting `<bearer>` exactly. Run `railway variable list --service <service> --kv` to see it again. |
 | The sign-in page mentions a captcha | LegalPlace's firewall is blocking the server. Wait an hour and retry once. Still blocked: stop and tell the user to contact the person who shared the repo. |
 | The sign-in page says the link expired | Normal after 15 minutes or after one use. Ask Claude for a new link. |
+| The user wants notes switched on or off later | On: `railway variable set --service <service> ALLOW_NOTES=1`. Off: `railway variable delete --service <service> ALLOW_NOTES`. Railway redeploys; the user starts a new chat in Claude. |
 
 ## Updating later
 

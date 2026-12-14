@@ -2,6 +2,35 @@
 
 What was checked, how, and what is still unproven. Rerun everything with `npm test`.
 
+## v0.5.0 (14 December 2026): optional notes
+
+One write, off unless `ALLOW_NOTES` is set: `add_notes` adds text to a transaction's note. It does what the note field on pro.legalplace.fr does, as read in the site's code on 14 Dec 2026 (`PUT /api/transaction/{id}` with the body `{comment}` and nothing else; the field takes up to 2,000 characters).
+
+How it stays safe:
+- The server's LegalPlace client has one write method, `setNote`, and it sends only `{comment}`.
+- It reads the note first and adds the new text below. The same text already there is skipped, so a second run writes nothing.
+- After writing, it reads the transaction back and reports "failed" if LegalPlace didn't keep the note.
+- Claude is told to show the list and wait for a yes. The tool is marked as a change, not destructive, so Claude's apps can ask for approval. Every other tool is marked read-only.
+- The log records which transaction got a note and its length, never the text.
+
+### `npm test`: 73 checks, all passed
+
+16 new checks on top of v0.4's 57. Scenario A (notes off) gains 3: no `add_notes` tool, the briefing says nothing can change, every tool marked read-only, and no write of any kind reached LegalPlace. A now has 51 checks.
+
+New **D. Notes on, 13 checks**:
+- the tool appears and is marked as a change;
+- signed out, it gives the sign-in link and writes nothing;
+- `session_status` says "notes only";
+- an empty note becomes `Qonto: <note>`, and an existing note is kept with the new one below it;
+- the same call twice writes nothing the second time;
+- an unknown transaction fails on its own while the others go through;
+- a note over 2,000 characters is refused before any write;
+- a bad id is refused;
+- LegalPlace only ever received `{comment}`: the fake LegalPlace refuses any other field;
+- the log never holds the note text.
+
+Not proven until a real account: that LegalPlace accepts the note call from the server as it does from the website. Try it on one transaction first.
+
 ## v0.4.0 (12 December 2026): matched to LegalPlace's own web app
 
 v0.3 was built from a browser capture whose security headers had been stripped. v0.4 was checked against the code of pro.legalplace.fr itself (its public JavaScript, read on 12 Dec 2026). That reading changed six things:
@@ -47,6 +76,7 @@ The server ran on a Windows PC against the real LegalPlace, and the sign-in went
 - [ ] The next sign-in with "Trust this server" ticked asks for no code.
 - [ ] `missing_receipts` for last month matches LegalPlace's own "Justificatif manquant" filter.
 - [ ] `financial_summary` matches the dashboard figures in euros.
+- [ ] With notes on: `add_notes` on one transaction shows the note in LegalPlace, and an existing note is kept.
 
 ## Earlier versions
 

@@ -1,7 +1,8 @@
 // End-to-end test: starts the fake LegalPlace and the server, then drives the sign-in page, every tool,
-// renewal, a restart, a trusted-device sign-in and a sign-out, in three LegalPlace variants.
+// renewal, a restart, a trusted-device sign-in and a sign-out, in three LegalPlace variants, then the
+// opt-in add_notes tool (ALLOW_NOTES=1).
 // Usage: npm test   (needs `npm run build` first; npm test does it)
-// Ports 4410-4412 (mock) and 3410-3412 (server). Prints one line per check and exits 1 if any fails.
+// Ports 4410-4413 (mock) and 3410-3413 (server). Prints one line per check and exits 1 if any fails.
 //
 // Antivirus note: some antivirus web shields (seen with Norton on Windows) rewrite local responses on paths
 // ending in /mcp, even over HTTPS, and every MCP check fails. Then run: E2E_PIPE=1 npm test
@@ -68,9 +69,9 @@ const stop = async (x?: Proc) => {
 
 const mock = (port: number, env: Record<string, string> = {}) =>
   start("npx", ["tsx", "test/mock-legalplace.ts"], { MOCK_PORT: String(port), MOCK_ACCESS_TTL: String(TTL), ...env }, /mock LegalPlace on/);
-const server = (port: number, mockPort: number, dataDir: string) =>
+const server = (port: number, mockPort: number, dataDir: string, env: Record<string, string> = {}) =>
   start("node", ["dist/server.js"], {
-    MCP_BEARER: KEY, PORT: String(port), DATA_DIR: dataDir, LP_API_BASE: `http://127.0.0.1:${mockPort}`,
+    ...env, MCP_BEARER: KEY, PORT: String(port), DATA_DIR: dataDir, LP_API_BASE: `http://127.0.0.1:${mockPort}`,
     ...(PIPE ? { NODE_OPTIONS: "--require ./test/pipe-preload.cjs", E2E_PIPE_PATH: pipeOf(port) } : {}),
   }, /listening on/);
 
@@ -119,9 +120,12 @@ async function scenarioCookies() {
       await r.text();
       check(label, r.status === want, `got ${r.status}`);
     }
-    const info = await mcp(base, async (c) => ({ i: c.getInstructions() ?? "", t: (await c.listTools()).tools.map((t) => t.name) })) as { i: string; t: string[] };
+    const info = await mcp(base, async (c) => ({ i: c.getInstructions() ?? "", tools: (await c.listTools()).tools })) as { i: string; tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] };
+    const names = info.tools.map((t) => t.name);
     check("server briefing sent on connect", info.i.includes("session_status") && info.i.includes("cents"));
-    check("10 tools listed", info.t.length === 10, info.t.join(","));
+    check("10 tools listed, no add_notes by default", names.length === 10 && !names.includes("add_notes"), names.join(","));
+    check("briefing says read-only by default", /can change in LegalPlace: nothing/.test(info.i), info.i.slice(0, 300));
+    check("every tool marked read-only", info.tools.every((t) => t.annotations?.readOnlyHint === true), JSON.stringify(info.tools.map((t) => [t.name, t.annotations])));
 
     const st = await tool(base, "session_status");
     const link = linkIn(st.text);
@@ -175,6 +179,7 @@ async function scenarioCookies() {
       check(`read refused: ${p}`, (await tool(base, "read", { path: p })).err);
     }
     check("blocked endpoint never reached LegalPlace", !m.log.some((l) => l.includes("/user")));
+    check("notes off: no write ever reached LegalPlace", !m.log.some((l) => /^mock (PUT|PATCH|DELETE)|note write/.test(l)) && !m.log.some((l) => /^mock POST (?!\/api\/auth\/)/.test(l)), m.log.filter((l) => !l.startsWith("mock GET")).join(" | "));
 
     console.log(`      waiting ${TTL + 2}s for the access cookie to expire...`);
     await sleep((TTL + 2) * 1000);
@@ -246,11 +251,46 @@ async function scenarioWaf() {
   } finally { await stop(s); await stop(m); rmSync(dir, { recursive: true, force: true }); }
 }
 
+// ---------- Scenario D: add_notes, switched on with ALLOW_NOTES=1 ----------
+async function scenarioNotes() {
+  console.log("\n# D. Notes on (ALLOW_NOTES=1)");
+  const dir = mkdtempSync(join(tmpdir(), "lpmcp-")), M = 4413, S = 3413, base = `${SCHEME}://127.0.0.1:${S}`;
+  const m = await mock(M), s = await server(S, M, dir, { ALLOW_NOTES: "1" });
+  const writes = () => m.log.filter((l) => l.startsWith("mock note write"));
+  try {
+    const info = await mcp(base, async (c) => ({ i: c.getInstructions() ?? "", tools: (await c.listTools()).tools })) as { i: string; tools: { name: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }[] };
+    const an = info.tools.find((t) => t.name === "add_notes");
+    check("11 tools, add_notes marked as a change but not destructive", info.tools.length === 11 && an?.annotations?.readOnlyHint === false && an?.annotations?.destructiveHint === false, JSON.stringify(an));
+    check("briefing: notes only, show the list and wait for yes", /notes only/.test(info.i) && /only after they say yes/.test(info.i), info.i.slice(0, 400));
+    const early = await tool(base, "add_notes", { notes: [{ transaction_id: "tx_4", note: "x" }] });
+    check("signed out: add_notes gives the sign-in link, writes nothing", early.err && !!linkIn(early.text) && writes().length === 0, early.text);
+    await signIn(base);
+    const st = await tool(base, "session_status");
+    check("session_status says what can change", /^notes only/.test(st.json?.can_change ?? ""), st.text);
+
+    const a = await tool(base, "add_notes", { source: "Qonto", notes: [{ transaction_id: "tx_4", note: "Train Paris-Lyon, client meeting" }, { transaction_id: "tx_3", note: "Hébergement site" }] });
+    check("2 notes added", !a.err && a.json.added === 2 && a.json.failed === 0, a.text);
+    const t4 = await tool(base, "get_transaction", { id: "tx_4" }), t3 = await tool(base, "get_transaction", { id: "tx_3" });
+    check("empty note: becomes \"Qonto: <note>\"", t4.json?.comment === "Qonto: Train Paris-Lyon, client meeting", t4.json?.comment);
+    check("existing note kept, new one added below", t3.json?.comment === "Facture OVH novembre\n\nQonto: Hébergement site", JSON.stringify(t3.json?.comment));
+    const again = await tool(base, "add_notes", { source: "Qonto", notes: [{ transaction_id: "tx_4", note: "Train Paris-Lyon, client meeting" }, { transaction_id: "tx_3", note: "Hébergement site" }] });
+    check("same call again: both already there, nothing written", again.json?.already_there === 2 && again.json?.added === 0 && writes().length === 2, again.text + " | " + writes().join(" | "));
+    const mixed = await tool(base, "add_notes", { notes: [{ transaction_id: "tx_99", note: "nope" }, { transaction_id: "tx_5", note: "Frais de tenue de compte" }] });
+    check("unknown transaction fails alone, the other is added", mixed.json?.failed === 1 && mixed.json?.added === 1 && mixed.json.results[0].result === "failed", mixed.text);
+    const long = await tool(base, "add_notes", { notes: [{ transaction_id: "tx_3", note: "x".repeat(1990) }] });
+    check("over 2,000 characters: refused before writing", long.json?.failed === 1 && /2000/.test(long.json.results[0].error) && writes().length === 3, long.text.slice(0, 300) + " | " + writes().length);
+    check("bad id refused", (await tool(base, "add_notes", { notes: [{ transaction_id: "../company", note: "x" }] })).err);
+    check("LegalPlace only ever received {comment}", writes().length > 0 && writes().every((l) => l.endsWith("keys=comment")), writes().join(" | "));
+    check("server log: which transaction, never the note text", s.log.some((l) => l.startsWith("note added to tx_4 (")) && !s.log.join("\n").includes("Train Paris"), s.log.filter((l) => l.startsWith("note")).join(" | "));
+  } finally { await stop(s); await stop(m); rmSync(dir, { recursive: true, force: true }); }
+}
+
 try {
   await scenarioCookies();
   await scenarioTrusted();
   await scenarioBearer();
   await scenarioWaf();
+  await scenarioNotes();
 } catch (e) {
   failures++;
   console.log(`FAIL  test run crashed: ${(e as Error).message}`);

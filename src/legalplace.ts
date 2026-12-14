@@ -1,4 +1,4 @@
-// The LegalPlace side: sign-in, session, renewal and GET calls.
+// The LegalPlace side: sign-in, session, renewal, GET calls, and one write: a transaction's note.
 // LegalPlace publishes no API. This file does what pro.legalplace.fr does in a browser, as read in its
 // own front-end code (Dec 2026):
 //   - The session lives in cookies that LegalPlace sets. The web app never sends an Authorization header.
@@ -6,6 +6,7 @@
 //     and POST /api/auth/v2/login/confirm. The first sign-in sends no deviceId; LegalPlace returns one.
 //   - Renewal: on 401 "Token Expired", POST /api/auth/refresh?deviceId=..., no body, then retry once.
 //   - Every call carries "lpp-user-origin: WEB" (the mobile apps send IOS or ANDROID). Without it: 401.
+//   - A transaction's note is saved with PUT /api/transaction/{id} and the body {comment}, nothing else.
 // The access tokens LegalPlace also returns in the JSON body are kept too and sent as a Bearer header
 // while valid, as a fallback. The password is used once to sign in and never kept.
 
@@ -16,7 +17,7 @@ import { join } from "node:path";
 export class NotConnected extends Error {}
 export class LoginError extends Error {}
 
-const USER_AGENT = "legalplace-mcp/0.4 (personal read-only connector)"; // honest: no browser disguise
+const USER_AGENT = "legalplace-mcp/0.5 (personal connector)"; // honest: no browser disguise
 const RENEW_PATH = "/api/auth/refresh";
 const LINK_MINUTES = 15;
 const MAX_CODE_TRIES = 5;
@@ -125,7 +126,7 @@ export class LegalPlace {
 
   // ---------- one HTTP call to LegalPlace, with cookies ----------
 
-  private async call(method: "GET" | "POST", url: URL, body?: unknown, extra: Record<string, string> = {}) {
+  private async call(method: "GET" | "POST" | "PUT", url: URL, body?: unknown, extra: Record<string, string> = {}) {
     const headers: Record<string, string> = { Accept: "application/json", "User-Agent": USER_AGENT, "lpp-user-origin": "WEB", ...extra };
     const jar = this.liveCookies();
     if (jar.length) headers.Cookie = jar.map(([n, v]) => `${n}=${v}`).join("; ");
@@ -286,21 +287,32 @@ export class LegalPlace {
     if (acc - now() < 10 * 60) await this.renew();
   }
 
-  // ---------- reads ----------
+  // ---------- reads, and the one write ----------
 
   async get(path: string, query: Record<string, string | number | string[] | undefined> = {}): Promise<unknown> {
-    if (!this.hasSession()) throw new NotConnected();
     const url = this.url(path);
     for (const [k, v] of Object.entries(query)) {
       if (v === undefined || v === "") continue;
       for (const one of Array.isArray(v) ? v : [v]) url.searchParams.append(k, String(one));
     }
+    return this.request("GET", url);
+  }
+
+  // The only write this server can make: replace a transaction's note, exactly as the web app's note field does
+  // (PUT /api/transaction/{id} with {comment} and nothing else). Callers decide the text; see add_notes in server.ts.
+  async setNote(transactionId: string, comment: string): Promise<unknown> {
+    if (!/^[\w-]+$/.test(transactionId)) throw new Error(`Invalid transaction id "${transactionId}".`);
+    return this.request("PUT", this.url(`/api/transaction/${transactionId}`), { comment });
+  }
+
+  private async request(method: "GET" | "PUT", url: URL, body?: unknown): Promise<unknown> {
+    if (!this.hasSession()) throw new NotConnected();
     const acc = this.expiry("access");
     if (acc && acc - now() < 30) await this.renew();
     let renewed = false;
     for (let attempt = 0; attempt < 4; attempt++) {
       if (!this.hasSession()) throw new NotConnected();
-      const r = await this.call("GET", url);
+      const r = await this.call(method, url, body);
       if (r.status === 401 && !renewed) {
         renewed = true;
         const how = await this.renew();
@@ -312,9 +324,10 @@ export class LegalPlace {
       if (r.status === 401 || r.status === 412) { this.drop(`LegalPlace answered ${r.status}`); throw new NotConnected(); }
       if (isWafCaptcha(r.res)) throw new Error(WAF_MESSAGE);
       if (r.status === 429 && attempt < 3) { await new Promise((ok) => setTimeout(ok, 1000 * (attempt + 1))); continue; }
-      if (!r.ok) throw new Error(`LegalPlace ${r.status} on GET ${url.pathname}: ${r.text.slice(0, 200)}`);
-      try { return JSON.parse(r.text); } catch { throw new Error(`LegalPlace sent non-JSON on GET ${url.pathname}`); }
+      if (!r.ok) throw new Error(`LegalPlace ${r.status} on ${method} ${url.pathname}: ${r.text.slice(0, 200)}`);
+      if (method !== "GET" && !r.text) return {};
+      try { return JSON.parse(r.text); } catch { throw new Error(`LegalPlace sent non-JSON on ${method} ${url.pathname}`); }
     }
-    throw new Error(`LegalPlace kept answering 429 on GET ${url.pathname}. Try again in a minute.`);
+    throw new Error(`LegalPlace kept answering 429 on ${method} ${url.pathname}. Try again in a minute.`);
   }
 }
