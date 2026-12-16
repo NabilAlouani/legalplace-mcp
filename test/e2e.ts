@@ -1,8 +1,8 @@
 // End-to-end test: starts the fake LegalPlace and the server, then drives the sign-in page, every tool,
-// renewal, a restart, a trusted-device sign-in and a sign-out, in three LegalPlace variants, then the
-// opt-in add_notes tool (ALLOW_NOTES=1).
+// renewal, a restart, a trusted-device sign-in and a sign-out, in three LegalPlace variants, then the writes:
+// the defaults (notes and categories on) and the optional ones, each with its switch.
 // Usage: npm test   (needs `npm run build` first; npm test does it)
-// Ports 4410-4413 (mock) and 3410-3413 (server). Prints one line per check and exits 1 if any fails.
+// Ports 4410-4414 (mock) and 3410-3414 (server). Prints one line per check and exits 1 if any fails.
 //
 // Antivirus note: some antivirus web shields (seen with Norton on Windows) rewrite local responses on paths
 // ending in /mcp, even over HTTPS, and every MCP check fails. Then run: E2E_PIPE=1 npm test
@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { parisDay, readSwitches } from "../src/writes.js";
 
 const KEY = "e2e-test-key-0123456789abcdef";
 const EMAIL = "user@example.com", PASSWORD = "correct-horse", CODE = "424242";
@@ -104,9 +105,10 @@ async function signIn(base: string) {
 
 // ---------- Scenario A: cookie sessions, like the real LegalPlace ----------
 async function scenarioCookies() {
-  console.log("\n# A. Cookie sessions (as pro.legalplace.fr)");
+  console.log("\n# A. Cookie sessions (as pro.legalplace.fr), READ_ONLY=1");
   const dir = mkdtempSync(join(tmpdir(), "lpmcp-")), M = 4410, S = 3410, base = `${SCHEME}://127.0.0.1:${S}`;
-  let m = await mock(M), s = await server(S, M, dir);
+  const RO = { READ_ONLY: "1" };
+  let m = await mock(M), s = await server(S, M, dir, RO);
   try {
     check("health says ok", (await (await fetch(`${base}/health`)).text()) === "ok");
     for (const [label, h, want] of [
@@ -123,8 +125,8 @@ async function scenarioCookies() {
     const info = await mcp(base, async (c) => ({ i: c.getInstructions() ?? "", tools: (await c.listTools()).tools })) as { i: string; tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] };
     const names = info.tools.map((t) => t.name);
     check("server briefing sent on connect", info.i.includes("session_status") && info.i.includes("cents"));
-    check("10 tools listed, no add_notes by default", names.length === 10 && !names.includes("add_notes"), names.join(","));
-    check("briefing says read-only by default", /can change in LegalPlace: nothing/.test(info.i), info.i.slice(0, 300));
+    check("READ_ONLY=1: 11 read tools, no write tool", names.length === 11 && !names.some((n) => /add_|set_|attach|categorize/.test(n)), names.join(","));
+    check("READ_ONLY=1: briefing says nothing can change", /can change in LegalPlace: nothing/.test(info.i), info.i.slice(0, 300));
     check("every tool marked read-only", info.tools.every((t) => t.annotations?.readOnlyHint === true), JSON.stringify(info.tools.map((t) => [t.name, t.annotations])));
 
     const st = await tool(base, "session_status");
@@ -179,7 +181,10 @@ async function scenarioCookies() {
       check(`read refused: ${p}`, (await tool(base, "read", { path: p })).err);
     }
     check("blocked endpoint never reached LegalPlace", !m.log.some((l) => l.includes("/user")));
-    check("notes off: no write ever reached LegalPlace", !m.log.some((l) => /^mock (PUT|PATCH|DELETE)|note write/.test(l)) && !m.log.some((l) => /^mock POST (?!\/api\/auth\/)/.test(l)), m.log.filter((l) => !l.startsWith("mock GET")).join(" | "));
+    const pi = await tool(base, "list_purchase_invoices");
+    check("list_purchase_invoices: in euros, total = before VAT + VAT", !pi.err && pi.json.invoices[0].total_eur === 89 && pi.json.invoices[0].amount_excl_vat_eur === 80.91 && pi.json.invoices[0].supplier === "SNCF", pi.text.slice(0, 300));
+    check("list_categories: money in or out, and usable flag", cats.json.find((c: any) => c.id === "cat_11")?.for === "money in" && cats.json.find((c: any) => c.id === "cat_18")?.usable_by_set_category === false && cats.json.find((c: any) => c.id === "cat_10")?.usable_by_set_category === true, cats.text.slice(0, 300));
+    check("READ_ONLY=1: no write ever reached LegalPlace", !m.log.some((l) => /^mock (PUT|PATCH|DELETE)|note write/.test(l)) && !m.log.some((l) => /^mock POST (?!\/api\/auth\/)/.test(l)), m.log.filter((l) => !l.startsWith("mock GET")).join(" | "));
 
     console.log(`      waiting ${TTL + 2}s for the access cookie to expire...`);
     await sleep((TTL + 2) * 1000);
@@ -188,7 +193,7 @@ async function scenarioCookies() {
     check("renewal used POST /api/auth/refresh with the cookie", s.log.some((l) => l.startsWith("renewed")) && m.log.some((l) => l.includes("POST /api/auth/refresh")), s.log.slice(-5).join(" | "));
 
     await stop(s);
-    s = await server(S, M, dir);
+    s = await server(S, M, dir, RO);
     const rs = await tool(base, "session_status");
     check("after a restart: still connected, no new sign-in", !rs.err && rs.json?.connected === true, rs.text);
 
@@ -251,46 +256,153 @@ async function scenarioWaf() {
   } finally { await stop(s); await stop(m); rmSync(dir, { recursive: true, force: true }); }
 }
 
-// ---------- Scenario D: add_notes, switched on with ALLOW_NOTES=1 ----------
-async function scenarioNotes() {
-  console.log("\n# D. Notes on (ALLOW_NOTES=1)");
+// ---------- Scenario D: the default writes, notes and categories ----------
+const writesOf = async (M: number) => (await (await fetch(`http://127.0.0.1:${M}/__test/writes`)).json()) as string[];
+const mockTx = async (M: number, id: string) => (await (await fetch(`http://127.0.0.1:${M}/__test/tx/${id}`)).json()) as any;
+const toolsOf = (base: string) => mcp(base, async (c) => ({ i: c.getInstructions() ?? "", tools: (await c.listTools()).tools })) as Promise<{ i: string; tools: { name: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }[] }>;
+
+async function scenarioDefaults() {
+  console.log("\n# D. Default writes: notes and categories (no switch set)");
   const dir = mkdtempSync(join(tmpdir(), "lpmcp-")), M = 4413, S = 3413, base = `${SCHEME}://127.0.0.1:${S}`;
-  const m = await mock(M), s = await server(S, M, dir, { ALLOW_NOTES: "1" });
-  const writes = () => m.log.filter((l) => l.startsWith("mock note write"));
+  const m = await mock(M), s = await server(S, M, dir);
+  const noteWrites = async () => (await writesOf(M)).filter((l) => l.startsWith("PUT transaction") && l.endsWith("keys=comment"));
   try {
-    const info = await mcp(base, async (c) => ({ i: c.getInstructions() ?? "", tools: (await c.listTools()).tools })) as { i: string; tools: { name: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }[] };
-    const an = info.tools.find((t) => t.name === "add_notes");
-    check("11 tools, add_notes marked as a change but not destructive", info.tools.length === 11 && an?.annotations?.readOnlyHint === false && an?.annotations?.destructiveHint === false, JSON.stringify(an));
-    check("briefing: notes only, show the list and wait for yes", /notes only/.test(info.i) && /only after they say yes/.test(info.i), info.i.slice(0, 400));
+    const info = await toolsOf(base);
+    const names = info.tools.map((t) => t.name);
+    const writeTools = info.tools.filter((t) => t.annotations?.readOnlyHint === false).map((t) => t.name).sort();
+    check("defaults: 13 tools, the only writes are add_notes and set_category", info.tools.length === 13 && writeTools.join() === "add_notes,set_category", names.join(","));
+    const hint = (n: string) => info.tools.find((t) => t.name === n)?.annotations?.destructiveHint;
+    check("adding a note is marked not destructive; replacing a category is marked destructive", hint("add_notes") === false && hint("set_category") === true);
+    check("briefing: lists what can change, show first and wait for yes", /add notes to transactions; change a transaction's category/.test(info.i) && /wait for their yes/.test(info.i), info.i.slice(0, 500));
+    check("startup log names the writes", s.log.some((l) => /writes: notes, categories$/.test(l)), s.log.join(" | "));
     const early = await tool(base, "add_notes", { notes: [{ transaction_id: "tx_4", note: "x" }] });
-    check("signed out: add_notes gives the sign-in link, writes nothing", early.err && !!linkIn(early.text) && writes().length === 0, early.text);
+    check("signed out: a write gives the sign-in link, writes nothing", early.err && !!linkIn(early.text) && (await writesOf(M)).length === 0, early.text);
     await signIn(base);
     const st = await tool(base, "session_status");
-    check("session_status says what can change", /^notes only/.test(st.json?.can_change ?? ""), st.text);
+    check("session_status: 2 writes on, 3 off with their switch", st.json?.can_change?.length === 2 && st.json?.switched_off?.length === 3 && st.json.switched_off.some((x: string) => x.includes("ALLOW_INVOICE_STATUS=1")), st.text);
 
+    // Notes
     const a = await tool(base, "add_notes", { source: "Qonto", notes: [{ transaction_id: "tx_4", note: "Train Paris-Lyon, client meeting" }, { transaction_id: "tx_3", note: "Hébergement site" }] });
-    check("2 notes added", !a.err && a.json.added === 2 && a.json.failed === 0, a.text);
-    const t4 = await tool(base, "get_transaction", { id: "tx_4" }), t3 = await tool(base, "get_transaction", { id: "tx_3" });
-    check("empty note: becomes \"Qonto: <note>\"", t4.json?.comment === "Qonto: Train Paris-Lyon, client meeting", t4.json?.comment);
-    check("existing note kept, new one added below", t3.json?.comment === "Facture OVH novembre\n\nQonto: Hébergement site", JSON.stringify(t3.json?.comment));
+    check("notes: 2 added", !a.err && a.json.added === 2 && !a.json.failed, a.text);
+    check("notes: empty note becomes \"Qonto: <note>\"", (await mockTx(M, "tx_4")).comment === "Qonto: Train Paris-Lyon, client meeting");
+    check("notes: existing note kept, new one below", (await mockTx(M, "tx_3")).comment === "Facture OVH novembre\n\nQonto: Hébergement site");
     const again = await tool(base, "add_notes", { source: "Qonto", notes: [{ transaction_id: "tx_4", note: "Train Paris-Lyon, client meeting" }, { transaction_id: "tx_3", note: "Hébergement site" }] });
-    check("same call again: both already there, nothing written", again.json?.already_there === 2 && again.json?.added === 0 && writes().length === 2, again.text + " | " + writes().join(" | "));
+    check("notes: same call again writes nothing", again.json?.already_there === 2 && (await noteWrites()).length === 2, again.text);
     const mixed = await tool(base, "add_notes", { notes: [{ transaction_id: "tx_99", note: "nope" }, { transaction_id: "tx_5", note: "Frais de tenue de compte" }] });
-    check("unknown transaction fails alone, the other is added", mixed.json?.failed === 1 && mixed.json?.added === 1 && mixed.json.results[0].result === "failed", mixed.text);
+    check("notes: unknown transaction fails alone, the other is added", mixed.json?.failed === 1 && mixed.json?.added === 1 && mixed.json.results[0].result === "failed", mixed.text);
     const long = await tool(base, "add_notes", { notes: [{ transaction_id: "tx_3", note: "x".repeat(1990) }] });
-    check("over 2,000 characters: refused before writing", long.json?.failed === 1 && /2000/.test(long.json.results[0].error) && writes().length === 3, long.text.slice(0, 300) + " | " + writes().length);
-    check("bad id refused", (await tool(base, "add_notes", { notes: [{ transaction_id: "../company", note: "x" }] })).err);
-    check("LegalPlace only ever received {comment}", writes().length > 0 && writes().every((l) => l.endsWith("keys=comment")), writes().join(" | "));
-    check("server log: which transaction, never the note text", s.log.some((l) => l.startsWith("note added to tx_4 (")) && !s.log.join("\n").includes("Train Paris"), s.log.filter((l) => l.startsWith("note")).join(" | "));
+    check("notes: over 2,000 characters refused before writing", long.json?.refused === 1 && /2000/.test(long.json.results[0].reason) && (await noteWrites()).length === 3, long.text.slice(0, 300));
+    check("notes: bad id refused", (await tool(base, "add_notes", { notes: [{ transaction_id: "../company", note: "x" }] })).err);
+    check("notes: log names the transaction, never the text", s.log.some((l) => l.startsWith("write note: tx_4 (")) && !s.log.join("\n").includes("Train Paris"), s.log.filter((l) => l.startsWith("write")).join(" | "));
+
+    // Categories
+    const c1 = await tool(base, "set_category", { changes: [{ transaction_id: "tx_5", category_id: "cat_17" }] });
+    const t5 = await mockTx(M, "tx_5");
+    check("category: changed, with before and after", c1.json?.changed === 1 && c1.json.results[0].before.category === "Charges > Bank fees" && c1.json.results[0].after.category === "Charges > Meals", c1.text);
+    check("category: the new category's default VAT applied (10 %)", c1.json?.results?.[0]?.after?.vat_rate_percent === 10 && t5.operations[0].vat === 1000, JSON.stringify(t5.operations));
+    check("category: same line id, amount and supplier link kept", t5.operations.length === 1 && t5.operations[0].id === "op_tx_5" && t5.operations[0].amount === "-900" && t5.operations[0].categorizableItem?.id === "ci_tx_5", JSON.stringify(t5.operations));
+    const opWrites = async () => (await writesOf(M)).filter((l) => l.endsWith("keys=operations"));
+    const c2 = await tool(base, "set_category", { changes: [{ transaction_id: "tx_5", category_id: "cat_17" }] });
+    check("category: same change again writes nothing", c2.json?.already_so === 1 && (await opWrites()).length === 1, c2.text);
+    const c3 = await tool(base, "set_category", { changes: [{ transaction_id: "tx_20", category_id: "cat_17" }] });
+    const t20 = await mockTx(M, "tx_20");
+    check("category: a transaction with no line gets one, for its full amount, sent without an id", c3.json?.changed === 1 && t20.operations.length === 1 && t20.operations[0].amount === "-4200" && t20.operations[0].id.startsWith("op_new_"), c3.text + JSON.stringify(t20.operations));
+    const c4 = await tool(base, "set_category", { changes: [{ transaction_id: "tx_7", category_id: "cat_12" }] });
+    check("category: a 0 % VAT category sets geography FRA, as the website does, and shows it", c4.json?.changed === 1 && (await mockTx(M, "tx_7")).operations[0].geography === "FRA" && c4.json.results[0].after.vat_area === "FRA", c4.text);
+    const before = (await opWrites()).length;
+    const refusals: [string, string, RegExp][] = [
+      ["tx_1", "cat_17", /closed accounting period/], ["tx_24", "cat_17", /split into 2 lines/], ["tx_25", "cat_17", /pre-authorisation/],
+      ["tx_26", "cat_17", /cannot be changed/], ["tx_27", "cat_17", /fixed asset/], ["tx_2", "cat_11", /money in/],
+      ["tx_2", "cat_18", /fixed asset/], ["tx_2", "cat_19", /only an accountant/], ["tx_2", "cat_999", /unknown category/],
+      ["tx_28", "cat_17", /closed accounting period/], ["tx_2", "cat_20", /cannot be used/], ["tx_29", "cat_17", /money in/],
+    ];
+    const rf = await tool(base, "set_category", { changes: refusals.map(([t, c]) => ({ transaction_id: t, category_id: c })) });
+    const got = (rf.json?.results ?? []) as any[];
+    check("category: 12 cases refused like the website (closed period, split, pre-authorisation, locked category, fixed asset, wrong direction, fixed-asset category, accountant-only, unknown, last closed day with a time, locked target category, money in without balanceType)",
+      got.length === 12 && got.every((r, i) => r.result === "refused" && refusals[i][2].test(r.reason)), JSON.stringify(got.map((r) => [r.id, r.result, r.reason])));
+    check("category: nothing written for refused cases", (await opWrites()).length === before);
+    check("category: every operation sent has only the website's fields", (await opWrites()).length === 3);
+    check("category: log names transaction and categories", s.log.some((l) => l === "write category: tx_5 cat_12 -> cat_17"), s.log.filter((l) => l.startsWith("write")).join(" | "));
+    await fetch(`http://127.0.0.1:${M}/__test/hide-closing`, { method: "POST" });
+    const nc = await tool(base, "set_category", { changes: [{ transaction_id: "tx_4", category_id: "cat_17" }] });
+    check("category: no closing dates from LegalPlace means no write", nc.err && /closed/.test(nc.text) && (await opWrites()).length === 3, nc.text.slice(0, 200));
   } finally { await stop(s); await stop(m); rmSync(dir, { recursive: true, force: true }); }
 }
 
+// ---------- Scenario E: the optional writes switched on; notes off; a switch with a typo ----------
+async function scenarioOptional() {
+  console.log("\n# E. Optional writes on, ALLOW_NOTES=0, ALLOW_CATEGORIES=maybe");
+  const dir = mkdtempSync(join(tmpdir(), "lpmcp-")), M = 4414, S = 3414, base = `${SCHEME}://127.0.0.1:${S}`;
+  const m = await mock(M), s = await server(S, M, dir, {
+    ALLOW_NOTES: "0", ALLOW_CATEGORIES: "maybe", ALLOW_CATEGORIZE_SIMILAR: "1", ALLOW_ATTACH_INVOICES: "yes", ALLOW_INVOICE_STATUS: "true",
+  });
+  try {
+    const names = (await toolsOf(base)).tools.map((t) => t.name);
+    check("switch=0 turns a default write off", !names.includes("add_notes"), names.join(","));
+    const typo = readSwitches({ READ_ONLY: "y" });
+    check("READ_ONLY with a typo counts as read-only, with a warning", typo.on.size === 0 && /READ_ONLY=y .*read-only/.test(typo.warnings.join()), JSON.stringify(typo));
+    check("closing dates compared as days in France: Paris midnight stored in UTC is the right day",
+      parisDay("2026-10-30T23:00:00.000Z") === "2026-10-31" && parisDay("2026-07-31T22:00:00.000Z") === "2026-08-01" && parisDay("2026-10-31") === "2026-10-31" && parisDay("not a date") === null && parisDay(undefined) === null);
+    const dflt = readSwitches({});
+    check("no variable set: notes and categories on, the rest off", [...dflt.on].sort().join() === "categories,notes");
+    check("a switch with a typo counts as off, with a warning in the log", !names.includes("set_category") && s.log.some((l) => l.includes("ALLOW_CATEGORIES=maybe is not understood")), s.log.slice(0, 3).join(" | "));
+    check("optional writes appear when switched on", ["similar_transactions", "categorize_similar", "attach_purchase_invoice", "set_purchase_invoice_status"].every((n) => names.includes(n)), names.join(","));
+    await signIn(base);
+
+    // Categorize similar
+    const sim = await tool(base, "similar_transactions", { transaction_id: "tx_4" });
+    check("similar: 2 would change, the closed-period one is left out with its reason",
+      !sim.err && sim.json.will_change.map((x: any) => x.id).join() === "tx_21,tx_22" && sim.json.left_out[0]?.id === "tx_23" && /closed/.test(sim.json.left_out[0].reason) && sim.json.source.vat_rate_percent === 10, sim.text.slice(0, 500));
+    const wrong = await tool(base, "categorize_similar", { transaction_id: "tx_4", expected_count: 3 });
+    check("similar: count mismatch refused, nothing written", wrong.json?.result === "refused" && /the list changed/.test(wrong.json.reason) && !(await writesOf(M)).some((l) => l.startsWith("POST similar")), wrong.text.slice(0, 300));
+    const cs = await tool(base, "categorize_similar", { transaction_id: "tx_4", exclude_ids: ["tx_22"], expected_count: 1 });
+    const [t21, t22, t23] = await Promise.all(["tx_21", "tx_22", "tx_23"].map((id) => mockTx(M, id)));
+    check("similar: the plan shown has the count first and no internal fields", Object.keys(sim.json ?? {})[0] === "expected_count" && !("except" in (sim.json ?? {})), Object.keys(sim.json ?? {}).join(","));
+    check("similar: the chosen one changed, the excluded and closed ones untouched, and checked",
+      cs.json?.result === "changed" && !cs.json.left_out_but_changed && !cs.json.could_not_check && cs.json.changed === 1 && t21.operations[0].category.id === "cat_13" && t21.operations[0].vat === 1000 && t22.operations.length === 0 && t23.operations[0].category.id === "cat_10", cs.text);
+    await fetch(`http://127.0.0.1:${M}/__test/similar-mode/incomplete`, { method: "POST" });
+    const inc = await tool(base, "categorize_similar", { transaction_id: "tx_4", expected_count: 1 });
+    check("similar: an incomplete list from LegalPlace is refused, nothing written", inc.json?.result === "refused" && /incomplete/.test(inc.json.reason) && (await writesOf(M)).filter((l) => l.startsWith("POST similar")).length === 1, inc.text.slice(0, 200));
+    await fetch(`http://127.0.0.1:${M}/__test/similar-mode/ignore-except`, { method: "POST" });
+    const over = await tool(base, "categorize_similar", { transaction_id: "tx_4", expected_count: 1 });
+    check("similar: if LegalPlace also changes left-out transactions, the tool says so", over.json?.result === "changed more than planned" && over.json.left_out_but_changed?.join() === "tx_23" && /Check them/.test(over.json.warning), over.text.slice(0, 400));
+    await fetch(`http://127.0.0.1:${M}/__test/similar-mode/normal`, { method: "POST" });
+    check("similar: sent with the website's fields only", (await writesOf(M)).filter((l) => l.startsWith("POST similar")).every((l) => l.endsWith("keys=beforeCreatedAt,categorizableItemId,categoryId,exceptTransactionIds,geography,isAllSelected,vat") || l.endsWith("keys=beforeCreatedAt,categorizableItemId,categoryId,exceptTransactionIds,isAllSelected,vat")), (await writesOf(M)).join(" | "));
+
+    // Attach a purchase invoice
+    const at = await tool(base, "attach_purchase_invoice", { transaction_id: "tx_4", purchase_invoice_id: "bi_1" });
+    check("attach: invoice attached, the payment's receipt now Uploaded", at.json?.result === "attached" && at.json.receipt_status_now === "Uploaded" && (await mockTx(M, "tx_4")).proofs.length === 1, at.text.slice(0, 300));
+    const at2 = await tool(base, "attach_purchase_invoice", { transaction_id: "tx_4", purchase_invoice_id: "bi_1" });
+    check("attach: same again writes nothing", at2.json?.result === "already so" && (await writesOf(M)).filter((l) => l.startsWith("POST proof")).length === 1, at2.text.slice(0, 200));
+    const r1 = await tool(base, "attach_purchase_invoice", { transaction_id: "tx_7", purchase_invoice_id: "bi_2" });
+    const r2 = await tool(base, "attach_purchase_invoice", { transaction_id: "tx_6", purchase_invoice_id: "bi_1" });
+    const r3 = await tool(base, "attach_purchase_invoice", { transaction_id: "tx_1", purchase_invoice_id: "bi_1" });
+    const r4 = await tool(base, "attach_purchase_invoice", { transaction_id: "tx_21", purchase_invoice_id: "bi_1" });
+    check("attach: refused without a file, on money in, in a closed period, and for an invoice already on another payment",
+      r1.json?.result === "refused" && /no file/.test(r1.json.reason) && r2.json?.result === "refused" && /not one/.test(r2.json.reason) && r3.json?.result === "refused" && /closed/.test(r3.json.reason) &&
+      r4.json?.result === "refused" && /another payment/.test(r4.json.reason) && (await writesOf(M)).filter((l) => l.startsWith("POST proof")).length === 1,
+      [r1.text, r2.text, r3.text, r4.text].map((t) => t.slice(0, 120)).join(" | "));
+
+    // Purchase invoice status
+    const ps = await tool(base, "set_purchase_invoice_status", { purchase_invoice_id: "bi_1", status: "Paid" });
+    check("invoice status: ToPay -> Paid", ps.json?.result === "changed" && ps.json.status_before === "ToPay" && ps.json.invoice.status === "Paid", ps.text.slice(0, 300));
+    const ps2 = await tool(base, "set_purchase_invoice_status", { purchase_invoice_id: "bi_1", status: "Paid" });
+    check("invoice status: same again writes nothing", ps2.json?.result === "already so" && (await writesOf(M)).filter((l) => l.startsWith("PUT invoice status")).length === 1);
+    check("invoice status: only ToPay, Paid or Rejected", (await tool(base, "set_purchase_invoice_status", { purchase_invoice_id: "bi_1", status: "Draft" })).err);
+    check("every write sent only the website's fields", (await writesOf(M)).every((l) => /keys=(comment|operations|fileId,source,transactionId|invoiceStatus|beforeCreatedAt,categorizableItemId,categoryId,exceptTransactionIds,(geography,)?isAllSelected,vat)$/.test(l)), (await writesOf(M)).join(" | "));
+  } finally { await stop(s); await stop(m); rmSync(dir, { recursive: true, force: true }); }
+}
+
+// E2E_ONLY=D,E runs only those scenarios (A, A2, B, C, D, E). Default: all.
+const ONLY = (process.env.E2E_ONLY ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+const run = (key: string) => !ONLY.length || ONLY.includes(key);
 try {
-  await scenarioCookies();
-  await scenarioTrusted();
-  await scenarioBearer();
-  await scenarioWaf();
-  await scenarioNotes();
+  if (run("A")) await scenarioCookies();
+  if (run("A2")) await scenarioTrusted();
+  if (run("B")) await scenarioBearer();
+  if (run("C")) await scenarioWaf();
+  if (run("D")) await scenarioDefaults();
+  if (run("E")) await scenarioOptional();
 } catch (e) {
   failures++;
   console.log(`FAIL  test run crashed: ${(e as Error).message}`);

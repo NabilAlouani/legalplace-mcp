@@ -1,7 +1,6 @@
 // legalplace-mcp: an unofficial MCP server that lets Claude read your own LegalPlace Pro / ComptaPlace account.
 // LegalPlace publishes no API. This server signs in like the web app (via a reconnect page you open),
-// keeps the session alive, and reads. The one exception, off unless ALLOW_NOTES is set: add_notes adds text
-// to a transaction's note. Nothing else is ever changed in LegalPlace.
+// keeps the session alive, and reads. It can also make a few changes, each behind its own switch: see writes.ts.
 // Sections: 1 configuration, 2 endpoint allowlist, 3 helpers, 4 tools, 5 HTTP.
 
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -14,8 +13,9 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { LegalPlace, LoginError, NotConnected } from "./legalplace.js";
 import { connectPage } from "./connect-page.js";
+import { describeWrites, readSwitches, registerWrites, writeBriefing } from "./writes.js";
 
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 
 // ---------- 1. Configuration ----------
 
@@ -34,9 +34,11 @@ const cfg = {
   COMPANY_ID: process.env.LP_COMPANY_ID,        // optional: only if the account has several companies
   PORT: Number(process.env.PORT ?? 3000),
   MAX_CHARS: 60_000,
-  // The one write: adding notes to transactions. Off unless set to 1, true, yes or on.
-  ALLOW_NOTES: /^(1|true|yes|on)$/i.test(process.env.ALLOW_NOTES?.trim() ?? ""),
 };
+
+// Which writes are switched on (notes and categories unless switched off; the rest only if switched on).
+const writes = readSwitches(process.env);
+for (const w of writes.warnings) console.log(`warning: ${w}`);
 
 const lp = new LegalPlace({
   base: cfg.BASE,
@@ -147,6 +149,7 @@ const tx = (t: Row) => ({
     amount_eur: eur(o.amount),
     vat_rate_percent: typeof o.vat === "number" ? o.vat / 100 : null,
     category: o.category?.fullLabel ?? o.category?.label ?? null,
+    category_id: o.category?.id ?? null,
   })),
 });
 
@@ -156,32 +159,23 @@ const day = (s?: string) => (s ? String(s).slice(0, 10) : "");
 
 const company = z.string().optional().describe("Company id. Leave empty if the account has one company.");
 const READS: ToolAnnotations = { readOnlyHint: true, openWorldHint: true };
-const NOTE_MAX = 2000; // the web app's limit on the note field
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 
 // What Claude reads when it connects, before any tool call.
-const CAN_CHANGE = cfg.ALLOW_NOTES
-  ? "notes only: add_notes can add text to a transaction's note. It cannot change anything else: no category, amount, receipt, invoice, payment or setting."
-  : "nothing: this connector is read-only. (Its owner can allow adding notes to transactions with the ALLOW_NOTES setting.)";
-
 const INSTRUCTIONS = [
-  `This server reads the user's own LegalPlace Pro / ComptaPlace account (French online accounting). What it can change in LegalPlace: ${CAN_CHANGE}`,
+  "This server reads the user's own LegalPlace Pro / ComptaPlace account (French online accounting), and can make the few changes listed below.",
   "Start with session_status. If any tool says LegalPlace is not connected, pass the sign-in link to the user exactly as the tool words it, in their language, then wait for them to say done. Never ask for their LegalPlace password or 2FA code in the chat: they type those on the sign-in page only.",
   "LegalPlace holds the accounting view: categories, VAT, receipt status, turnover and charges. Bank-side questions and receipt files in the bank go to the Qonto connector if it is available.",
   "The named tools give amounts in euros (fields ending in _eur, and the dashboard figures); negative means money out. Dates are YYYY-MM-DD. The read tool returns LegalPlace's raw data instead: amounts in cents, VAT rates in hundredths of a percent (2000 = 20 %).",
   "For receipts still to provide, use missing_receipts with a period. Prefer the named tools; list_endpoints and read are a fallback.",
-  "When the user wants anything else changed (a category, a receipt), tell them where to do it in LegalPlace or Qonto; do not claim you changed it.",
-  ...(cfg.ALLOW_NOTES ? [
-    "Adding notes (add_notes), for example copying Qonto notes into LegalPlace: first match each Qonto transaction to its LegalPlace transaction by date and amount (the label helps). " +
-    "Leave out any match that is not certain (two candidates, or none) and say so. Then show the user a table (date, amount, label, the note to add) and add the notes only after they say yes. " +
-    "Notes are added below any existing note, never replace it, and a note already there is skipped. Afterwards, report what add_notes returned: added, already there, or failed.",
-  ] : []),
+  ...writeBriefing(writes.on),
+  "When the user wants something changed that no tool here can change, tell them where to do it in LegalPlace or Qonto; never claim you changed it.",
 ].join("\n");
 
 // The SDK allows one transport per server instance, so each request gets its own server.
 function createServer(link: () => string): McpServer {
   const server = new McpServer({ name: "legalplace-mcp", version: VERSION }, { instructions: INSTRUCTIONS });
-  // Every tool but add_notes only reads; the hint lets Claude's apps treat them that way.
+  // Reads are marked read-only, so Claude's apps can treat them that way. Writes (writes.ts) pass their own hints.
   const tool = (name: string, description: string, inputSchema: z.ZodRawShape, fn: (a: any) => Promise<CallToolResult>, annotations: ToolAnnotations = READS) =>
     server.registerTool(name, { description, inputSchema, annotations }, (a: any) => run(name, link, () => fn(a)));
 
@@ -191,7 +185,7 @@ function createServer(link: () => string): McpServer {
     "If not connected, it returns the sign-in link to give the user.",
     {}, async () => {
       const list = await companies(); // throws NotConnected when signed out
-      return json({ connected: true, companies: list.length, can_change: CAN_CHANGE, ...lp.status() });
+      return json({ connected: true, companies: list.length, ...describeWrites(writes.on), ...lp.status() });
     });
 
   tool("list_companies", "List the companies on the LegalPlace account, with their ids.", {}, async () => json(await companies()));
@@ -267,12 +261,15 @@ function createServer(link: () => string): McpServer {
   tool("vat_balance", "The current VAT balance as LegalPlace computes it (collected, deductible, paid, balance), in euros.", { company_id: company },
     async ({ company_id }) => json(eurDeep(await lp.get(`/api/company/${encodeURIComponent(await companyId(company_id))}/vat-balance`))));
 
-  tool("list_categories", "The accounting categories LegalPlace uses, with which ones require a receipt or VAT.", {}, async () => {
+  tool("list_categories", "The accounting categories LegalPlace uses, with their ids, which require a receipt or VAT, and whether they are for money in or out.", {}, async () => {
     const r = await lp.get("/api/operation/categories/leaf");
     const rows = listOf(r);
     return json(rows.length ? rows.map((c) => ({
       id: c.id, label: c.fullLabel ?? c.label, proofRequired: c.proofRequired, requiresVatInput: c.requiresVatInput,
       default_vat_rate_percent: typeof c.defaultVatInput === "number" ? c.defaultVatInput / 100 : null,
+      for: c.balanceType === "Credit" ? "money in" : c.balanceType === "Debit" ? "money out" : null,
+      // Categories set_category will not use: accountant-only, or recording a fixed asset (that needs LegalPlace's own form).
+      usable_by_set_category: c.categoryVisibility !== "OnlyAccountingCollaborator" && !c.immobilisationInput,
     })) : r);
   });
 
@@ -294,48 +291,9 @@ function createServer(link: () => string): McpServer {
       return json(await lp.get(p, query ?? {}));
     });
 
-  if (cfg.ALLOW_NOTES) tool("add_notes",
-    "Add a note to one or more LegalPlace transactions (the note field on the transaction). The text is added below any existing note, " +
-    "never replaces it; a note already there is skipped, so calling twice is harmless. Changes nothing else. " +
-    "Show the user the list and get their yes before calling. Ids come from list_transactions or missing_receipts.",
-    {
-      notes: z.array(z.object({
-        transaction_id: z.string().regex(/^[\w-]+$/, "A LegalPlace transaction id"),
-        note: z.string().trim().min(1).max(NOTE_MAX),
-      })).min(1).max(50).describe("Up to 50 notes, one per transaction"),
-      source: z.string().trim().max(30).optional()
-        .describe("Where the notes come from, written before each one, e.g. \"Qonto\" gives \"Qonto: <note>\". Set it when copying from another app."),
-    },
-    async ({ notes, source }) => {
-      const results: Awaited<ReturnType<typeof addNote>>[] = [];
-      for (const { transaction_id, note } of notes) results.push(await addNote(transaction_id, source ? `${source}: ${note}` : note));
-      const count = (s: string) => results.filter((r) => r.result === s).length;
-      return json({ added: count("added"), already_there: count("already there"), failed: count("failed"), results });
-    },
-    { title: "Add notes to LegalPlace transactions", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true });
+  registerWrites({ lp, on: writes.on, tool, json, companyId });
 
   return server;
-}
-
-// Adds one line to a transaction's note, then reads it back to confirm LegalPlace kept it.
-// Logs the transaction id and length, never the text.
-async function addNote(id: string, line: string) {
-  try {
-    const before = String(((await lp.get(`/api/transaction/${id}`)) as Row).comment ?? "");
-    // "Already there" means the same paragraph, not a few matching words inside a longer note.
-    const paragraphs = before.split(/\n\s*\n/).map((p) => p.trim());
-    if (paragraphs.includes(line) || (line.includes("\n") && before.includes(line))) return { transaction_id: id, result: "already there", note: before };
-    const after = before.trim() ? `${before.trimEnd()}\n\n${line}` : line;
-    if (after.length > NOTE_MAX) return { transaction_id: id, result: "failed", error: `The note would be ${after.length} characters; LegalPlace allows ${NOTE_MAX}.` };
-    await lp.setNote(id, after);
-    const saved = String(((await lp.get(`/api/transaction/${id}`)) as Row).comment ?? "");
-    if (!saved.includes(line)) return { transaction_id: id, result: "failed", error: "LegalPlace accepted the change but the note does not show it. Check it in LegalPlace." };
-    console.log(`note added to ${id} (${line.length} characters)`);
-    return { transaction_id: id, result: "added", note: saved };
-  } catch (e) {
-    if (e instanceof NotConnected) throw e; // the whole call turns into a sign-in link
-    return { transaction_id: id, result: "failed", error: e instanceof Error ? e.message : String(e) };
-  }
 }
 
 // ---------- 5. HTTP ----------
@@ -417,5 +375,5 @@ setInterval(() => { void lp.keepAlive().catch(() => undefined); }, 5 * 60_000).u
 
 app.listen(cfg.PORT, () => {
   const s = lp.status();
-  console.log(`legalplace-mcp ${VERSION} listening on :${cfg.PORT}, LegalPlace ${s.signed_in ? "signed in" : "not connected"}, ${readable.length} extra read endpoints, notes ${cfg.ALLOW_NOTES ? "on (add_notes)" : "off (read-only)"}`);
+  console.log(`legalplace-mcp ${VERSION} listening on :${cfg.PORT}, LegalPlace ${s.signed_in ? "signed in" : "not connected"}, ${readable.length} extra read endpoints, writes: ${writes.on.size ? [...writes.on].join(", ") : "none (read-only)"}`);
 });

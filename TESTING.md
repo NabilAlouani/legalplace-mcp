@@ -2,6 +2,93 @@
 
 What was checked, how, and what is still unproven. Rerun everything with `npm test`.
 
+## v0.6.0 (17 December 2026): five writes, each with a switch
+
+Every write was read in the code of pro.legalplace.fr on 16 and 17 December 2026 (868 script files, 172 write calls). The server sends what the website sends, and refuses what the website refuses.
+
+| Write | Default | What the website sends | Refused, as on the website |
+|---|---|---|---|
+| Notes (`add_notes`) | On | `PUT /api/transaction/{id}` `{comment}` | over 2,000 characters |
+| Category (`set_category`) | On | `PUT /api/transaction/{id}` `{operations}`: id, amount, category, the category's default VAT, geography `FRA` when that VAT is 0, supplier link kept | card pre-authorisation, expense report, mileage allowance, receipt declared lost, closed accounting period, split into several lines, fixed asset, the locked categories D138 and D142, a category for the other direction (money in/out), fixed-asset categories, accountant-only categories |
+| Similar (`categorize_similar`) | Off | `POST /api/transaction/{id}/categorize-similar` `{isAllSelected: true, exceptTransactionIds, categoryId, beforeCreatedAt, categorizableItemId, vat, geography}` | the list changed since it was shown (count check); the closed, split, other-direction and other cases above are excluded one by one |
+| Attach a purchase invoice (`attach_purchase_invoice`) | Off | `POST /api/transaction/{id}/proof` `{transactionId, fileId, source: "Transactions Page"}` | invoice without a file, money in, pre-authorisation, closed period |
+| Purchase invoice status (`set_purchase_invoice_status`) | Off | `PUT /api/company/{c}/buying-invoice/{id}/status` `{invoiceStatus}` | any status but ToPay, Paid, Rejected |
+
+Other facts read in the code:
+- A transaction is locked when its date is on or before the company's `lastFinishedAccountingClosureEndDate` or `lastOngoingCollaboratorAccountingClosureEndDate` (from `GET /api/company/{id}`).
+- A new transaction may have no line yet. The website then creates one line for the full amount, without an id. The server does the same.
+- Purchase invoices have no category: their editable fields are name, amounts, supplier, due date and status. Amounts are in cents.
+
+Left out on purpose:
+- **Declaring a receipt lost:** it has tax effects, and the website sends an "associate" for personal expenses that couldn't be pinned down.
+- **Sales invoices:** customers see them, and numbering is a legal matter.
+- **Receipt file upload:** files can't pass cleanly between connectors, and Qonto already syncs receipts.
+- **Deletions, payments, cards, tax filings, settings.**
+
+Switches: `ALLOW_NOTES`, `ALLOW_CATEGORIES` (on unless `0`), `ALLOW_CATEGORIZE_SIMILAR`, `ALLOW_ATTACH_INVOICES`, `ALLOW_INVOICE_STATUS` (off unless `1`), `READ_ONLY=1` (all off). A value that is neither yes nor no counts as off for an `ALLOW_` switch and as read-only for `READ_ONLY`, and the log warns.
+
+### Independent review: 10 findings, fixed, then checked again
+
+A second reviewer read the change without my notes. It found no wrong data written with the test data, but ten places where a check let a write through when LegalPlace's real data might differ from the test data. Each was fixed, and the same reviewer then checked the fixes.
+
+| Finding | Fix | Test |
+|---|---|---|
+| `READ_ONLY=y` (a typo) left writes on | A typo in `READ_ONLY` means read-only | Yes |
+| Dates compared as timestamps: a transaction on the last closed day with a time, or a Paris-midnight closing date, slipped through; an unreadable date passed | Compared as calendar days in France; an unreadable date is refused | Yes: a time on the last closed day, Paris midnight in UTC (winter and summer), unreadable dates |
+| A company record without closing dates meant "nothing is closed" | No write without the closing dates | Yes |
+| "Categorize similar" trusted `hasNextPage` alone | Also checks the count LegalPlace reports; a full page without paging info means "more" | Yes: a list shorter than its count is refused |
+| After "categorize similar", only the planned transactions were checked | The left-out ones are read back too, and reported if LegalPlace changed them anyway | Yes: LegalPlace ignoring the left-out list is reported |
+| Up to 500 reads at once after a bulk change; one failure hid the result | 5 at a time; a failed read is listed under `could_not_check` | No: the failing read is not simulated |
+| The VAT area (geography) was reset without showing it | Shown before and after. The reset itself stays: the website's code does the same when a category is picked (`geography: defaultVatInput === 0 ? "FRA" : undefined`) | Yes, for the shown value |
+| One purchase invoice could be attached to two payments | Refused; do it in LegalPlace if meant | Yes |
+| Category and status changes were marked "not destructive" | Marked destructive (they replace a value), so Claude's apps can ask for approval | Yes |
+| A transaction without `balanceType` was treated differently by each tool | The sign of the amount decides, the same way everywhere; if unclear, refused | Yes |
+
+Also: the locked categories D138 and D142 can't be picked as a target either (tested), and the fake LegalPlace now refuses a "categorize similar" body missing a required field.
+
+Left as they are, with the reason:
+- **Several companies:** the closing date comes from the company Claude names (`company_id`), not from the transaction itself, because a transaction's company field was not found in the website's code. With one company, as most accounts have, this can't go wrong.
+- **A page capped below 100 with no paging info at all:** the plan would read one page. LegalPlace's lists seen so far always carry paging info.
+- **Linking check for purchase invoices** relies on `linkedResources`, the field the website shows. If a real invoice lacks it, the check passes and LegalPlace decides.
+
+Also: the locked categories D138 and D142 can't be picked as a target either, and the fake LegalPlace now refuses a "categorize similar" body missing a required field.
+
+### `npm test`: 107 checks, all passed
+
+- **A, 53 checks**, now run with `READ_ONLY=1`: 11 read tools and no write tool. The briefing says nothing can change, and every tool is marked read-only. `list_purchase_invoices` comes back in euros. `list_categories` shows direction and whether a category is usable. No write of any kind reached LegalPlace.
+- **A2 (5), B (3), C (1):** unchanged.
+- **D, 25 checks, defaults:**
+  - 13 tools, and the only writes are `add_notes` and `set_category`. `session_status` lists 2 writes on and 3 off, with their switches.
+  - **Notes:** the 8 checks from v0.5.
+  - **Category:** before and after are shown, and the category's default VAT is applied. The line id, amount and supplier link are kept. The same change twice writes nothing. A transaction with no line gets one, without an id. A 0 % category sets geography `FRA`.
+  - **Category refusals:** 12 cases, each refused with the right reason and nothing written, including the last closed day with a time, a locked target category and money in without `balanceType`. A company record without closing dates means no write.
+  - **Logs:** each write is logged.
+- **E, 20 checks:**
+  - **Switches:** `ALLOW_NOTES=0` removes notes. `ALLOW_CATEGORIES=maybe` counts as off, with a warning. `READ_ONLY=y` counts as read-only. No variable means notes and categories on. Closing dates are compared as days in France. The optional writes appear when switched on.
+  - **Similar:** the plan lists 2 to change, plus 1 left out because it is in a closed period, with the count first. A count mismatch is refused, and so is an incomplete list. The user's exclusion is respected and every transaction is read back; if LegalPlace changes a left-out one anyway, the tool says so. Only the website's fields are sent.
+  - **Attach:** the invoice is attached and the receipt status becomes Uploaded. The same attach twice writes nothing. It is refused without a file, on money in, in a closed period, and when the invoice is already on another payment.
+  - **Invoice status:** ToPay becomes Paid. The same change twice writes nothing. Other statuses are refused.
+  - **Every write in the run** sent only the website's fields.
+
+**Do the tests catch real mistakes?** Six deliberate breaks, each run against scenarios D and E. Each must make checks fail:
+
+| Break | Checks that failed |
+|---|---|
+| No closed-period check | 9 |
+| An extra field sent with a category | 8 |
+| Categories off by default | 15 |
+| No count check before "categorize similar" | 3 |
+| Attaching a purchase invoice to money in | 1 |
+| A note replacing the old one instead of going below | 2 |
+
+`E2E_ONLY=D,E npm test` runs only some scenarios.
+
+Not proven until a real LegalPlace Pro account:
+- LegalPlace accepts these calls from the server as it does from its website.
+- The real shapes of the similar-transactions list, the purchase-invoice list and the company record match what the website's code reads.
+
+Try each write on one transaction first.
+
 ## v0.5.0 (14 December 2026): optional notes
 
 One write, off unless `ALLOW_NOTES` is set: `add_notes` adds text to a transaction's note. It does what the note field on pro.legalplace.fr does, as read in the site's code on 14 Dec 2026 (`PUT /api/transaction/{id}` with the body `{comment}` and nothing else; the field takes up to 2,000 characters).
@@ -76,7 +163,9 @@ The server ran on a Windows PC against the real LegalPlace, and the sign-in went
 - [ ] The next sign-in with "Trust this server" ticked asks for no code.
 - [ ] `missing_receipts` for last month matches LegalPlace's own "Justificatif manquant" filter.
 - [ ] `financial_summary` matches the dashboard figures in euros.
-- [ ] With notes on: `add_notes` on one transaction shows the note in LegalPlace, and an existing note is kept.
+- [ ] `add_notes` on one transaction shows the note in LegalPlace, and an existing note is kept.
+- [ ] `set_category` on one transaction shows the new category and VAT rate in LegalPlace.
+- [ ] If switched on: `categorize_similar`, `attach_purchase_invoice`, `set_purchase_invoice_status`, each on one item.
 
 ## Earlier versions
 

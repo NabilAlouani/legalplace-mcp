@@ -72,7 +72,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 Keep the output as `<bearer>`.
 
-**ASK** "One choice before we go on. Should Claude be able to add notes to your LegalPlace transactions, for example to copy the notes you write in Qonto? It could change nothing else: no category, amount, receipt or payment. You can change your mind later. Yes or no?"
+**ASK** "One choice before we go on: what Claude may change in your LegalPlace. By default it can (1) add notes to your transactions, for example to copy your Qonto notes, and (2) change a transaction's category. It always shows you the change and waits for your yes. Three more changes can be switched on: (3) give similar transactions the same category in one go, (4) attach a purchase invoice to a payment as its receipt, (5) set a purchase invoice's status (to pay, paid, rejected). Or nothing at all: read-only. Which do you want? If unsure, keep the defaults: you can change this later."
 
 Then:
 
@@ -80,7 +80,19 @@ Then:
 railway variable set --service <service> MCP_BEARER=<bearer> DATA_DIR=/data PORT=3000
 ```
 
-If the user said yes, add `ALLOW_NOTES=1` at the end of that command. If they are unsure, leave it out: the connector stays read-only.
+Then add to the end of that command, from the user's answer:
+
+| The user wants | Add |
+|---|---|
+| The defaults (notes and categories), or is unsure | nothing |
+| Read-only, no changes at all | `READ_ONLY=1` |
+| No notes | `ALLOW_NOTES=0` |
+| No category changes | `ALLOW_CATEGORIES=0` |
+| (3) similar transactions in one go | `ALLOW_CATEGORIZE_SIMILAR=1` |
+| (4) attach purchase invoices | `ALLOW_ATTACH_INVOICES=1` |
+| (5) purchase invoice status | `ALLOW_INVOICE_STATUS=1` |
+
+Combine as needed, for example `ALLOW_CATEGORIZE_SIMILAR=1 ALLOW_INVOICE_STATUS=1`. Use only these names and the values 1 or 0.
 
 Railway redeploys by itself.
 
@@ -98,7 +110,7 @@ curl -s https://<domain>/health
 
 It must print `ok`. If not, wait one more minute and retry. Still not `ok`: run `railway logs --service <service> -n 50` and follow "If something fails" below.
 
-The logs should contain `listening on :3000, LegalPlace not connected` and end with `notes on (add_notes)` if the user said yes at step 5, or `notes off (read-only)` if not. "Not connected" is normal: the user signs in at step 8.
+The logs should contain `listening on :3000, LegalPlace not connected` and end with `writes:` followed by what the user chose at step 5 (`writes: notes, categories` by default, `writes: none (read-only)` with READ_ONLY=1). If a line starts with `warning:`, a switch was mistyped: fix it with `railway variable set`. "Not connected" is normal: the user signs in at step 8.
 
 ## Step 7. Connect it in Claude
 
@@ -130,7 +142,7 @@ If the user says the sign-in page mentions a **captcha**: LegalPlace's firewall 
 Tell the user, in plain words:
 
 - Setup is done. Try in Claude: "Which transactions from last month still need a receipt?"
-- If notes are on: try "Copy my Qonto notes from last week to LegalPlace". Claude shows the list first and writes only after they say yes. Suggest trying it on one transaction first and checking it in LegalPlace.
+- To try a change: "Copy my Qonto notes from last week to LegalPlace", or "Put my last SNCF payment in the Travel category". Claude shows the change first and writes only after they say yes. Suggest trying one transaction first and checking it in LegalPlace.
 - If Claude ever says LegalPlace needs a sign-in, they open the link it gives and sign in again. Usually rare.
 - About an hour later, the server renews the session on its own. Optional check: `railway logs --service <service> -n 50` shows `renewed, access until …`. If it shows `renewal refused` or `signed out`, tell the person who shared the repo.
 
@@ -145,8 +157,11 @@ Tell the user, in plain words:
 | Claude says `unauthorized` | The key in Claude doesn't match. Claude can't edit it: remove the connector and add it again, pasting `<bearer>` exactly. Run `railway variable list --service <service> --kv` to see it again. |
 | The sign-in page mentions a captcha | LegalPlace's firewall is blocking the server. Wait an hour and retry once. Still blocked: stop and tell the user to contact the person who shared the repo. |
 | The sign-in page says the link expired | Normal after 15 minutes or after one use. Ask Claude for a new link. |
-| The user wants notes switched on or off later | On: `railway variable set --service <service> ALLOW_NOTES=1`. Off: `railway variable delete --service <service> ALLOW_NOTES`. Railway redeploys; the user starts a new chat in Claude. |
+| The user wants a change switched on or off later | `railway variable set --service <service> <SWITCH>=1` (on) or `=0` (off), with a switch name from step 5. Railway redeploys; the user starts a new chat in Claude. |
+| Claude says a change was refused | Normal for split transactions, fixed assets, pre-authorisations, expense reports, mileage allowances, lost receipts and closed periods: the user makes those in LegalPlace. |
 
 ## Updating later
 
 When the person who shared the repo publishes a new version: get the new files (git pull, or download again), then run `railway up --service <service> --detach` from the folder. The session and variables stay.
+
+From version 0.6, notes and category changes are on by default. If the user wants to stay read-only, run `railway variable set --service <service> READ_ONLY=1` before updating.

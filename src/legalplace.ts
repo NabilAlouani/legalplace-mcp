@@ -1,4 +1,4 @@
-// The LegalPlace side: sign-in, session, renewal, GET calls, and one write: a transaction's note.
+// The LegalPlace side: sign-in, session, renewal, GET calls, and the few writes this server may make.
 // LegalPlace publishes no API. This file does what pro.legalplace.fr does in a browser, as read in its
 // own front-end code (Dec 2026):
 //   - The session lives in cookies that LegalPlace sets. The web app never sends an Authorization header.
@@ -6,7 +6,13 @@
 //     and POST /api/auth/v2/login/confirm. The first sign-in sends no deviceId; LegalPlace returns one.
 //   - Renewal: on 401 "Token Expired", POST /api/auth/refresh?deviceId=..., no body, then retry once.
 //   - Every call carries "lpp-user-origin: WEB" (the mobile apps send IOS or ANDROID). Without it: 401.
-//   - A transaction's note is saved with PUT /api/transaction/{id} and the body {comment}, nothing else.
+//   - Writes, each exactly as the web app sends it (read in its code, Dec 2026). Whether a write is switched on,
+//     and the checks before it, are decided in writes.ts; this file only sends.
+//       note              PUT  /api/transaction/{id}                       {comment}
+//       category          PUT  /api/transaction/{id}                       {operations}
+//       similar           POST /api/transaction/{id}/categorize-similar    {isAllSelected, exceptTransactionIds, categoryId, ...}
+//       attach invoice    POST /api/transaction/{id}/proof                 {transactionId, fileId, source}
+//       invoice status    PUT  /api/company/{c}/buying-invoice/{id}/status {invoiceStatus}
 // The access tokens LegalPlace also returns in the JSON body are kept too and sent as a Bearer header
 // while valid, as a fallback. The password is used once to sign in and never kept.
 
@@ -17,7 +23,7 @@ import { join } from "node:path";
 export class NotConnected extends Error {}
 export class LoginError extends Error {}
 
-const USER_AGENT = "legalplace-mcp/0.5 (personal connector)"; // honest: no browser disguise
+const USER_AGENT = "legalplace-mcp/0.6 (personal connector)"; // honest: no browser disguise
 const RENEW_PATH = "/api/auth/refresh";
 const LINK_MINUTES = 15;
 const MAX_CODE_TRIES = 5;
@@ -47,6 +53,21 @@ type Renewal = "ok" | "refused" | "unreachable" | "waf";
 // AWS WAF in front of LegalPlace can answer 405 + x-amzn-waf-action: captcha. A server cannot solve it, and must not try.
 const isWafCaptcha = (res: Response) => res.status === 405 && (res.headers.get("x-amzn-waf-action") ?? "").toLowerCase() === "captcha";
 const WAF_MESSAGE = "LegalPlace's firewall asked for a captcha. This server cannot solve one, by design. Try again later; if it keeps happening, LegalPlace is blocking server access and this connector cannot work from this host.";
+
+// One operation (a line of a transaction), as the web app sends it after its sanitizeOperations().
+export interface Operation {
+  id?: string; amount: string; vat?: number | null; geography?: string; immobilisation?: unknown;
+  lastUpdateSource?: string; categorizationSource?: string; categoryId?: string; categorizableItemId?: string;
+}
+export interface SimilarBody {
+  isAllSelected: true; exceptTransactionIds: string[]; categoryId: string; beforeCreatedAt: string;
+  categorizableItemId?: string; vat?: number | null; geography?: string;
+}
+// Ids go into URL paths: letters, digits, _ and - only.
+const safeId = (id: string) => {
+  if (!/^[\w-]{1,100}$/.test(id)) throw new Error(`Invalid id "${id}".`);
+  return id;
+};
 
 export class LegalPlace {
   private s: Session;
@@ -298,14 +319,30 @@ export class LegalPlace {
     return this.request("GET", url);
   }
 
-  // The only write this server can make: replace a transaction's note, exactly as the web app's note field does
-  // (PUT /api/transaction/{id} with {comment} and nothing else). Callers decide the text; see add_notes in server.ts.
+  // ---------- writes: one method each, nothing generic ----------
+
   async setNote(transactionId: string, comment: string): Promise<unknown> {
-    if (!/^[\w-]+$/.test(transactionId)) throw new Error(`Invalid transaction id "${transactionId}".`);
-    return this.request("PUT", this.url(`/api/transaction/${transactionId}`), { comment });
+    return this.request("PUT", this.url(`/api/transaction/${safeId(transactionId)}`), { comment });
   }
 
-  private async request(method: "GET" | "PUT", url: URL, body?: unknown): Promise<unknown> {
+  async setOperations(transactionId: string, operations: Operation[]): Promise<unknown> {
+    return this.request("PUT", this.url(`/api/transaction/${safeId(transactionId)}`), { operations });
+  }
+
+  async categorizeSimilar(transactionId: string, body: SimilarBody): Promise<unknown> {
+    return this.request("POST", this.url(`/api/transaction/${safeId(transactionId)}/categorize-similar`), body);
+  }
+
+  async attachFile(transactionId: string, fileId: string): Promise<unknown> {
+    const id = safeId(transactionId);
+    return this.request("POST", this.url(`/api/transaction/${id}/proof`), { transactionId: id, fileId: safeId(fileId), source: "Transactions Page" });
+  }
+
+  async setPurchaseInvoiceStatus(companyId: string, invoiceId: string, invoiceStatus: string): Promise<unknown> {
+    return this.request("PUT", this.url(`/api/company/${safeId(companyId)}/buying-invoice/${safeId(invoiceId)}/status`), { invoiceStatus });
+  }
+
+  private async request(method: "GET" | "PUT" | "POST", url: URL, body?: unknown): Promise<unknown> {
     if (!this.hasSession()) throw new NotConnected();
     const acc = this.expiry("access");
     if (acc && acc - now() < 30) await this.renew();

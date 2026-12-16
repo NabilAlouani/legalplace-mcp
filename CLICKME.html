@@ -250,7 +250,7 @@ footer{border-top:2px solid var(--ink);padding:8px var(--pad) 10px;display:grid;
   </div>
   <div class="pills">
     <div class="pill"><span class="led"></span><span id="pillTxt">00 / 00</span></div>
-    <div class="pill date" title="Date the facts in this guide were last checked">Checked 14 Dec 2026</div>
+    <div class="pill date" title="Date the facts in this guide were last checked">Checked 17 Dec 2026</div>
   </div>
 </header>
 <main id="stage" aria-live="polite"></main>
@@ -289,14 +289,14 @@ add({ ch: 0, id: "hello", title: "Your books, in Claude", steps: 1,
   html: `<div class="two"><div class="txt">
     <p class="lede">"Which November payments still need a receipt?" "What is my VAT position?" "How did turnover and charges move this quarter?"</p>
     <p>Two connectors make that possible. <b>Qonto</b> offers one officially. <b>LegalPlace</b> does not, so this repo gives you yours: a small server that you own, online on Railway, that reads your LegalPlace account for Claude.</p>
-    <div class="key" data-s="1">It reads. It changes nothing in LegalPlace, unless you switch on one option: adding notes to your transactions. It never keeps your password.</div>
+    <div class="key" data-s="1">It mostly reads. It can add notes and change categories, always after your yes, and nothing you have not switched on. It never keeps your password.</div>
   </div>
-  <div class="fig"><div class="figcap"><b>In short</b><span>v0.5 · 14 Dec 2026</span></div>
+  <div class="fig"><div class="figcap"><b>In short</b><span>v0.6 · 17 Dec 2026</span></div>
     <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))">
       <div class="stat"><span class="v">2</span><span class="l">Connectors in Claude</span></div>
       <div class="stat"><span class="v" style="color:var(--red)">1</span><span class="l">Server you own</span></div>
       <div class="stat"><span class="v">~$5</span><span class="l">Per month on Railway</span></div>
-      <div class="stat"><span class="v" style="color:var(--green)">0</span><span class="l">Changes to LegalPlace (notes only, if you allow)</span></div>
+      <div class="stat"><span class="v" style="color:var(--green)">0</span><span class="l">Payments, deletions or settings it can touch</span></div>
     </div>
     <p class="why">Keys: → next, ← back, H paths. Swipe on a phone.</p>
   </div></div>` });
@@ -335,7 +335,7 @@ add({ ch: 1, id: "claude-does-it", title: "1 · Let Claude put it online", steps
   html: `<div class="two"><div class="txt">
     <p class="lede">Open Claude Code in the unzipped folder and paste this:</p>
     ${code("Follow AGENTS.md in this folder and set this up for me. Keep it simple and ask me only when you need me.")}
-    <p class="why">Claude also asks one yes-or-no question: may it add notes to your LegalPlace transactions? Unsure? Say no: you can switch it on later (see "Adding notes").</p>
+    <p class="why">Claude also asks what it may change in LegalPlace. Unsure? Keep the defaults (notes and categories): you can change this later (see "What Claude can change").</p>
     <p class="why">No Claude Code? Do it by hand on the next screen: same steps, copy and paste.</p>
   </div>
   <div class="fig"><div class="figcap"><b>The three moments Claude needs you</b><span>Press Reveal</span></div>
@@ -356,7 +356,7 @@ add({ ch: 1, id: "by-hand", title: "1 · Or by hand", steps: 0,
   sub: "Six commands in a terminal, from the unzipped folder. The first deploy fails with 'Missing env' until step 5: that's normal.",
   html: `<div class="two"><div class="txt">${HAND.slice(0, 3).map((h, i) => code(h[1], { label: `${i + 1} · ${h[0]}` })).join("")}</div>
   <div class="txt">${HAND.slice(3).map((h, i) => code(h[1], { label: `${i + 4} · ${h[0]}` })).join("")}
-    <div class="key">Then open <code class="i">https://your-address/health</code> in a browser. It says <b>ok</b>: the server is online.</div><p class="why">Want Claude to be able to add notes to your transactions? Add <code class="i">ALLOW_NOTES=1</code> at the end of command 5. Leave it out to stay read-only.</p><p class="why">A command says the service is not found? Run <code class="i">npx -y @railway/cli@latest service list</code> and use the name it shows instead of legalplace-mcp.</p></div></div>` });
+    <div class="key">Then open <code class="i">https://your-address/health</code> in a browser. It says <b>ok</b>: the server is online.</div><p class="why">Notes and category changes are on by default. Want read-only? Add <code class="i">READ_ONLY=1</code> at the end of command 5. More changes: see "What Claude can change".</p><p class="why">A command says the service is not found? Run <code class="i">npx -y @railway/cli@latest service list</code> and use the name it shows instead of legalplace-mcp.</p></div></div>` });
 
 add({ ch: 1, id: "connect", title: "2 · Add the connectors", steps: 2,
   sub: "In Claude (claude.ai or the app): Customize › Connectors. One you sign in to, one you point at your server.",
@@ -393,7 +393,8 @@ const ASK = [
   ["Month", "Summarise November: turnover, charges, result, biggest expenses, and anything that looks unusual."],
   ["Search", "Find my SNCF payments since September in LegalPlace and tell me how they are categorised."],
   ["Accountant", "What would my accountant still be waiting for from me in LegalPlace?"],
-  ["Notes (if switched on)", "Copy the notes I wrote in Qonto last week to the same transactions in LegalPlace."]
+  ["Notes", "Copy the notes I wrote in Qonto last week to the same transactions in LegalPlace."],
+  ["Category", "My SNCF payments this month should be in Travel. Show me what you would change."]
 ];
 add({ ch: 2, id: "ask", title: "What to ask", steps: 0,
   sub: "Plain questions work. Copy one to start; Claude chooses the right tools by itself.",
@@ -402,27 +403,35 @@ add({ ch: 2, id: "ask", title: "What to ask", steps: 0,
     <div class="key">Claude may ask permission before each lookup. That's normal: say yes, or allow it for the chat.</div></div></div>` });
 
 add({ ch: 2, id: "can", title: "What it can and can't do", steps: 0,
-  sub: "Read-only by design, with one option: notes. For anything else, Claude tells you where to do it.",
+  sub: "It reads everything, and changes only what you switched on, after your yes. For anything else, Claude tells you where to do it.",
   html: `<div class="cols2">
-    <div class="box green"><h4>LegalPlace connector can</h4><ul class="list">${["Read your transactions, with receipt status, category and VAT", "Find payments missing a receipt over any period", "Read your VAT balance", "Read turnover, charges, result, main expenses, cash flow", "List your categories and which need a receipt", "Only if you switch it on: add notes to transactions"].map(t => `<li class="gr">${t}</li>`).join("")}</ul></div>
-    <div class="box red"><h4>It cannot</h4><ul class="list">${["Change a category, an amount or a receipt", "Delete anything, or replace a note you wrote", "Make a payment or touch your settings", "See your password or your 2FA code", "Read another person's LegalPlace"].map(t => `<li class="r">${t}</li>`).join("")}</ul></div>
+    <div class="box green"><h4>LegalPlace connector can</h4><ul class="list">${["Read your transactions, with receipt status, category and VAT", "Find payments missing a receipt over any period", "Read your VAT balance", "Read turnover, charges, result, main expenses, cash flow", "List your categories and your purchase invoices", "Add notes and change categories (on by default)", "Three more changes, if you switch them on"].map(t => `<li class="gr">${t}</li>`).join("")}</ul></div>
+    <div class="box red"><h4>It cannot</h4><ul class="list">${["Change an amount, or a sales invoice", "Delete anything, or replace a note you wrote", "Make a payment, file a tax return, or touch your settings", "See your password or your 2FA code", "Read another person's LegalPlace"].map(t => `<li class="r">${t}</li>`).join("")}</ul></div>
     <div class="box"><h4>Qonto's own connector</h4><p>Reads your Qonto transactions and receipts, and can do more (Qonto built it). Use both in the same question.</p></div>
-    <div class="box"><h4>Where things change</h4><p>Categories and receipts: in the LegalPlace app. Bank side: in Qonto. Qonto already syncs into ComptaPlace by itself.</p></div>
+    <div class="box"><h4>Where things change</h4><p>Anything Claude can't change: in the LegalPlace app. Bank side: in Qonto. Qonto already syncs into ComptaPlace by itself.</p></div>
   </div>` });
 
-add({ ch: 2, id: "notes", title: "Adding notes (optional)", steps: 3,
-  sub: "Qonto syncs your transactions and receipts to LegalPlace, but not your notes. Switched on, Claude can copy them across. Nothing else.",
+const CHANGES = [
+  ["Add notes to transactions", "On", "ALLOW_NOTES"],
+  ["Change a transaction's category", "On", "ALLOW_CATEGORIES"],
+  ["Same category for similar transactions, in one go", "Off", "ALLOW_CATEGORIZE_SIMILAR"],
+  ["Attach a purchase invoice to a payment as its receipt", "Off", "ALLOW_ATTACH_INVOICES"],
+  ["Set a purchase invoice's status", "Off", "ALLOW_INVOICE_STATUS"]
+];
+add({ ch: 2, id: "changes", title: "What Claude can change", steps: 3,
+  sub: "Five changes, each with its own switch. Two are on by default. Claude always shows the change and waits for your yes.",
   html: `<div class="two"><div class="txt">
-    <div class="box"><h4>Switch it on or off</h4><p>Railway › your project › <b>Variables</b>: add <code class="i">ALLOW_NOTES</code> with the value <code class="i">1</code>. Delete it to switch off. Then start a new chat in Claude.</p></div>
-    <ul class="list"><li class="gr"><b>Shows before it writes.</b> Claude lists every note it would add and waits for your yes.</li><li class="gr"><b>Never erases.</b> A note goes below the one already there, as "Qonto: …". Twice adds nothing.</li><li class="gr"><b>Skips doubtful matches.</b> Two payments with the same amount on the same day? Claude leaves them out and tells you.</li><li class="gr"><b>Easy to check.</b> Ask "what can you change in LegalPlace?"</li></ul>
+    <table class="kv">${CHANGES.map(c => `<tr><td style="width:auto;text-transform:none;letter-spacing:0;font-family:inherit;font-size:inherit;color:var(--ink)">${c[0]}</td><td style="white-space:nowrap"><b style="color:var(${c[1] === "On" ? "--green" : "--ink-2"})">${c[1]}</b><br><code class="i">${c[2]}</code></td></tr>`).join("")}</table>
+    <div class="box"><h4>Switch one on or off</h4><p>Railway › your project › <b>Variables</b>: set the switch to <code class="i">1</code> (on) or <code class="i">0</code> (off). <code class="i">READ_ONLY=1</code> turns every change off. Then start a new chat in Claude.</p></div>
+    <ul class="list"><li class="gr"><b>Same as the website.</b> Each change sends what LegalPlace's own site sends, and is refused where the site refuses it (closed periods, split transactions, fixed assets...).</li><li class="gr"><b>Checked after.</b> The server reads the result back and tells you if LegalPlace didn't keep it.</li><li class="gr"><b>Never erases.</b> Notes go below the ones you wrote. The same change twice does nothing.</li></ul>
     <div class="key">First time: try one transaction, then look at it in LegalPlace.</div>
   </div>
   <div class="fig noswipe"><div class="figcap"><b>What it looks like</b><span class="ill">Example</span></div>
     <div class="chat">
-      <div class="msg u">Copy my Qonto notes from last week to LegalPlace</div>
-      <div class="msg c" data-s="1">3 notes to add:<br>14 Nov · SNCF · −89.00 € · "Train Paris-Lyon"<br>8 Nov · OVH · −14.99 € · "Website hosting"<br>21 Nov · Bank fees · −9.00 € · "Account fees"<br>Shall I add them?</div>
+      <div class="msg u">My SNCF payments this month should be in Travel</div>
+      <div class="msg c" data-s="1">2 changes:<br>1 Dec · SNCF · −56.00 € · Software → Travel · VAT 20 % → 10 %<br>14 Nov · SNCF · −89.00 € · already in Travel<br>Shall I change the first one?</div>
       <div class="msg u" data-s="2">yes</div>
-      <div class="msg c" data-s="3">Done: 3 notes added in LegalPlace. The OVH note sits below the one you already had.</div>
+      <div class="msg c" data-s="3">Done: 1 Dec SNCF is now in Travel, VAT 10 %. Checked in LegalPlace.</div>
     </div>
   </div></div>` });
 
@@ -445,7 +454,8 @@ const TS = [
   ["Answers end with 'truncated'", "The period was too big for one answer.", "Ask for one month, or one page at a time."],
   ["The sign-in page says the link expired", "Links work once, for 15 minutes.", "Ask Claude for a new link."],
   ["The page says LegalPlace didn't accept your password", "Same email and password as on legalplace.fr.", "Try them on legalplace.fr first. If they work there, start again from a new link."],
-  ["Claude says it can't add notes", "Notes are switched off on your server (the default).", "Railway › your project › Variables: add ALLOW_NOTES with the value 1. Wait a minute, then start a new chat in Claude."],
+  ["Claude says it can't make a change", "That change is switched off on your server.", "Railway › your project › Variables: set its switch to 1 (see 'What Claude can change'). Wait a minute, then start a new chat in Claude."],
+  ["Claude says a change was refused", "LegalPlace's own website refuses it too: closed period, split transaction, fixed asset, pre-authorisation...", "Make that change in the LegalPlace app."],
   ["Everything worked, now many errors", "LegalPlace changed its website's private API.", "Tell the person who shared the repo. Nothing on your side is broken."]
 ];
 add({ ch: 3, id: "fix", title: "When it breaks", steps: 0,
@@ -466,13 +476,13 @@ const FACTS = [
   ["What is stored, and where", "Only LegalPlace's session (the cookies a browser would keep), in one encrypted file on your Railway server. Unreadable without your private key."],
   ["Qonto's connector is official", "Built and run by Qonto, with Qonto's own sign-in. Nothing from this repo touches it."],
   ["Qonto already syncs into ComptaPlace", "LegalPlace pulls your Qonto transactions by itself. This connector reads the accounting side, it doesn't replace that sync."],
-  ["Read-only, except notes if you allow", "No tool can change anything in LegalPlace. If you switch on notes, one tool can add a note to a transaction, below any note already there, and nothing else."],
+  ["Changes only with switches", "Notes and categories are on by default; three more changes can be switched on; READ_ONLY=1 turns all off. Payments, deletions, sales invoices and settings are not in the server at all."],
   ["It can break", "LegalPlace may change its private API without notice. The tools then fail loudly; nothing is changed on your account."],
   ["Personal use", "LegalPlace's terms restrict reusing its site data. This reads your own data, for you. One server per person."],
   ["Cost", "Railway Hobby: $5 a month, usage included. Your Claude, Qonto and LegalPlace plans stay as they are."]
 ];
 add({ ch: 4, id: "facts", title: "Facts to know", steps: 0,
-  sub: "Ten facts, each with what it means for you. Checked on 12 December 2026.",
+  sub: "Ten facts, each with what it means for you. Checked on 17 December 2026.",
   html: `<div class="one"><div class="facts">${FACTS.map(f => `<div class="fact"><b>${f[0]}</b><span>${f[1]}</span></div>`).join("")}</div></div>` });
 
 add({ ch: 4, id: "end", title: "That's all", steps: 0,
@@ -480,7 +490,7 @@ add({ ch: 4, id: "end", title: "That's all", steps: 0,
   html: `<div class="two"><div class="txt"><p class="big2" style="font-size:clamp(48px,7vw,96px);font-weight:800;letter-spacing:-.03em;line-height:.92">Ask away<span class="dot">.</span></p>
     <p class="lede">Questions about the setup: the person who shared this repo. Questions about your books: Claude.</p></div>
   <div class="fig"><div class="figcap"><b>About this guide</b><span>Version</span></div>
-    <table class="kv"><tr><td>Server</td><td>legalplace-mcp 0.5</td></tr><tr><td>Checked</td><td>14 December 2026</td></tr><tr><td>Repo</td><td><a href="${REPO}">${REPO.replace("https://", "")}</a></td></tr><tr><td>Made by</td><td>Nabil Alouani, created with Claude</td></tr></table>
+    <table class="kv"><tr><td>Server</td><td>legalplace-mcp 0.6</td></tr><tr><td>Checked</td><td>17 December 2026</td></tr><tr><td>Repo</td><td><a href="${REPO}">${REPO.replace("https://", "")}</a></td></tr><tr><td>Made by</td><td>Nabil Alouani, created with Claude</td></tr></table>
     <button class="btn" data-goto="paths" style="justify-self:start">Back to the paths</button></div></div>` });
 
 /* ---------- engine ---------- */

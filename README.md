@@ -2,7 +2,7 @@
 
 **Your LegalPlace accounting, in Claude.** Ask in plain words: "Which November payments still need a receipt?", "What is my VAT position?", "How did turnover and charges move this quarter?". Claude reads your LegalPlace Pro / ComptaPlace account through this connector, and your bank through Qonto's official connector, and answers with both.
 
-Read-only by default. If you choose, it can also add notes to your transactions, for example the notes you wrote in Qonto, and nothing else. Your password is used once and never stored. One server per person, on Railway, about $5 a month.
+It mostly reads. It can also make a few changes, each with its own switch: adding notes and changing a transaction's category are on by default, three more can be switched on, and everything can be switched off. Your password is used once and never stored. One server per person, on Railway, about $5 a month.
 
 ## Start here
 
@@ -13,7 +13,7 @@ Read-only by default. If you choose, it can also add notes to your transactions,
    Follow AGENTS.md in this folder and set this up for me. Keep it simple and ask me only when you need me.
    ```
 
-   Claude puts the server online and asks you only a few things: sign in to Railway, whether Claude may add notes to your transactions (yes or no), add two connectors in Claude, sign in to LegalPlace once.
+   Claude puts the server online and asks you only a few things: sign in to Railway, which changes Claude may make (it suggests the defaults), add two connectors in Claude, sign in to LegalPlace once.
 
 Prefer doing it yourself? The guide has a by-hand route (six commands), and the steps are also below.
 
@@ -46,23 +46,45 @@ The server copies what the LegalPlace website does in your browser, as read in t
 | `list_transactions` / `get_transaction` | Transactions with receipt status, category and VAT. |
 | `financial_summary` | Turnover, charges, result, main expenses, monthly results, cash flow. |
 | `vat_balance` | The VAT balance as LegalPlace computes it. |
-| `list_companies` / `list_categories` | Companies on the account; categories and which need a receipt. |
+| `list_companies` / `list_categories` | Companies on the account; categories, which need a receipt, and whether they are for money in or out. |
+| `list_purchase_invoices` | Supplier invoices stored in LegalPlace, with amounts, status and linked payments. |
 | `list_endpoints` / `read` | Other read-only LegalPlace pages (bank accounts, fixed assets, files). Tracking, sign-in, tax credentials and personal details are blocked. |
-| `add_notes` | **Only if you switch it on.** Adds a note to transactions, below any note already there. See below. |
+
+Plus the writes below, if switched on.
 
 Amounts come back in euros. (LegalPlace stores cents: the server converts them, so Claude never has to guess. `read` and `get_transaction` return LegalPlace's raw data, in cents, and Claude is told so.)
 
-## Adding notes (optional)
+## What Claude can change
 
-Qonto syncs your transactions and receipts to LegalPlace, but not the notes you write on them. With notes switched on, Claude can copy them across: "Copy my November Qonto notes to LegalPlace."
+Each change has its own switch, an environment variable on your server. Two are on unless you switch them off; three are off unless you switch them on.
 
-- **Off by default.** To switch it on, set `ALLOW_NOTES=1` on the server (Railway: `variable set --service legalplace-mcp ALLOW_NOTES=1`). To switch it off, delete the variable.
-- **Notes only.** The server can change one thing: the note on a transaction. Never a category, amount, receipt, invoice, payment or setting.
-- **Shows before it writes.** Claude matches each Qonto payment to its LegalPlace transaction by date and amount, shows you the list, and writes only after you say yes. Unsure matches are left out, and Claude tells you which. Claude's app may also ask you to approve the tool.
-- **Never erases.** A note is added below any note already there, as `Qonto: <your note>`. Copying twice adds nothing.
-- **Easy to check.** Ask Claude "what can you change in LegalPlace?": it answers from the server itself. The server log shows `note added to <transaction> (<length> characters)`, never the text.
+| Change | Tool | Default | Switch |
+|---|---|---|---|
+| Add notes to transactions, for example the notes you wrote in Qonto | `add_notes` | **On** | `ALLOW_NOTES` |
+| Change a transaction's category (the VAT rate follows, as on LegalPlace's website) | `set_category` | **On** | `ALLOW_CATEGORIES` |
+| Give similar transactions the same category in one go | `similar_transactions`, `categorize_similar` | Off | `ALLOW_CATEGORIZE_SIMILAR` |
+| Attach a purchase invoice already in LegalPlace to a payment, as its receipt | `attach_purchase_invoice` | Off | `ALLOW_ATTACH_INVOICES` |
+| Set a purchase invoice's status: to pay, paid, rejected | `set_purchase_invoice_status` | Off | `ALLOW_INVOICE_STATUS` |
 
-Try it on one transaction first, and check it in LegalPlace.
+- **Switch one on or off:** set it to `1` or `0`. On Railway: `npx -y @railway/cli@latest variable set --service legalplace-mcp ALLOW_INVOICE_STATUS=1`. Then start a new chat in Claude.
+- **Everything off:** `READ_ONLY=1`. The connector then only reads.
+- **A typo never switches a change on.** A value other than `1`/`0` (or yes/no, true/false, on/off) counts as off for an `ALLOW_` switch, and as read-only for `READ_ONLY`. The server log says so.
+
+**What it never does:** move money, touch cards, create or change sales invoices, delete anything, declare a receipt lost, file a tax return, or change a setting. None of these exist in the server, whatever the switches.
+
+**How every change works:**
+- **Same as the website.** Each change sends exactly what LegalPlace's own website sends, as read in its code (December 2026). Nothing is guessed.
+- **Same limits as the website.** A category change is refused for split transactions, fixed assets, card pre-authorisations, expense reports, mileage allowances, receipts declared lost, and transactions in a closed accounting period. Claude tells you to do those in LegalPlace. If LegalPlace doesn't say up to which date the accounts are closed, nothing is changed.
+- **Shows before it writes.** Claude is told to list each change (before and after) and wait for your yes. Changes that replace something (a category, a status) are marked as such, so Claude's app can also ask you to approve them.
+- **Checked after.** The server reads the result back and reports "failed" if LegalPlace didn't keep it.
+- **Never erases.** A note goes below any note already there, as `Qonto: <your note>`. Doing the same change twice changes nothing the second time.
+- **Easy to check.** Ask Claude "what can you change in LegalPlace?": it answers from the server itself. The server log has one line per change (`write category: tx_123 cat_5 -> cat_8`), never the text of a note.
+
+Purchase invoices have no category in LegalPlace: the category belongs to the payment. To "change the category of an invoice", change the category of the payment it is attached to.
+
+Try each change on one transaction first, and check it in LegalPlace.
+
+**Updating from 0.5:** notes and categories are now on by default. To keep a read-only connector, set `READ_ONLY=1` before updating.
 
 ## Set it up by hand
 
@@ -90,7 +112,7 @@ Railway and Claude menu labels were checked on 12 Dec 2026 and can move.
 
 ## Good to know
 
-- **Private API.** LegalPlace can change it without notice. Tools then fail with a clear error; nothing changes on your account. After each note it adds, the server reads the transaction back to confirm LegalPlace kept it.
+- **Private API.** LegalPlace can change it without notice. Tools then fail with a clear error, and a change that LegalPlace did not keep is reported as failed.
 - **Renewal.** The session lasts 1 hour and the server renews it a few minutes before, with LegalPlace's own renewal call (`POST /api/auth/refresh`, read in the website's code). The renewal window is 24 hours, so the server must stay on. The logs show `renewed, access until …`.
 - **LegalPlace's firewall.** LegalPlace sits behind an AWS firewall that can ask a browser to solve a captcha. A server can't, and this one doesn't try. If LegalPlace ever asks, the sign-in page says so plainly. Whether LegalPlace asks servers on Railway is only known by trying.
 - **Your account only.** Never share your server's address together with its key.
@@ -98,10 +120,10 @@ Railway and Claude menu labels were checked on 12 Dec 2026 and can move.
 
 ## For maintainers
 
-- `src/server.ts`: MCP tools, the server briefing, HTTP. `src/legalplace.ts`: sign-in, encrypted session file, renewal, the one write (`setNote`). `src/connect-page.ts`: the sign-in page.
+- `src/server.ts`: MCP tools, the server briefing, HTTP. `src/writes.ts`: the switches and every write tool, with their checks. `src/legalplace.ts`: sign-in, encrypted session file, renewal, and one narrow method per write. `src/connect-page.ts`: the sign-in page.
 - `endpoints.json`: a map of LegalPlace's private API (paths and field names, no values), from a capture on 12 Dec 2026. Used only by `read`.
 - `CAPTURE.html`: turns a Chrome recording of pro.legalplace.fr into a report with no personal data, to refresh `endpoints.json`. `npm run map -- file.har` does the same in a terminal.
 - `npm run dev` runs locally with `.env` (see `.env.example`). Claude can't reach `localhost`; test with `npx @modelcontextprotocol/inspector`.
-- Tests: `npm test` starts `test/mock-legalplace.ts` (a fake LegalPlace that behaves like the real one: cookie session, 4-step sign-in, renewal, amounts in cents) and the server, then runs 73 checks, including the notes tool switched on. If an antivirus breaks local `/mcp` calls (seen with Norton), run `E2E_PIPE=1 npm test`. What was and wasn't verified: `TESTING.md`.
+- Tests: `npm test` starts `test/mock-legalplace.ts` (a fake LegalPlace that behaves like the real one: cookie session, 4-step sign-in, renewal, amounts in cents) and the server, then runs 107 checks, including every write, its refusals and its switch. If an antivirus breaks local `/mcp` calls (seen with Norton), run `E2E_PIPE=1 npm test`. What was and wasn't verified: `TESTING.md`.
 
 Created with Claude by Nabil Alouani. MIT license. Unofficial: not affiliated with LegalPlace or Qonto.
