@@ -2,6 +2,27 @@
 
 What was checked, how, and what is still unproven. Rerun everything with `npm test`.
 
+## v0.6.1 (17 December 2026): run it on your own machine
+
+The server can run on any computer that stays on (a Mac mini, a Linux box, a NAS), in Docker, reached by Claude through Tailscale Funnel. New: `AGENTS.md` route H, a README section, a guide screen.
+
+Code changes, small:
+- `PUBLIC_URL` drops a trailing slash. A slash would have made sign-in links like `https://host//connect`.
+- A `PUBLIC_URL` that is not `https://host` (no path) gets a warning in the log. Claude only connects over HTTPS.
+- `DATA_DIR` and `LP_COMPANY_ID` are trimmed: a settings file saved on Windows ends lines with an invisible `\r`, which would have put the session outside the volume. Not covered by a test.
+
+A second reviewer read the home route as a non-developer and their agent would. It found that the Mac's `tailscale` command is not on the path by default (the human docs now give the full path), and gaps around: running the agent on a different computer than the server, restarts needing a sign-in on the machine, plain-text settings files, Windows paths, and Linux `sudo`. All are now in the docs.
+
+### `npm test`: 111 checks, all passed
+
+New **F. Hosted at home, 4 checks:**
+- the sign-in link uses `PUBLIC_URL`, with the trailing slash dropped;
+- a correct `PUBLIC_URL` gives no warning;
+- that link opens the sign-in form on the server, and a forged link shows "expired";
+- an `http://` address gets a warning.
+
+Not run here: the Docker commands themselves (no Docker on the test machine) and Tailscale Funnel. Scenario F runs the same server with the same variables, without Docker. The Tailscale commands (`tailscale funnel --bg 3000`, `tailscale funnel status`) were checked against Tailscale's documentation on 17 Dec 2026. Docker Desktop's and macOS's menu labels were not checked and can differ.
+
 ## v0.6.0 (17 December 2026): five writes, each with a switch
 
 Every write was read in the code of pro.legalplace.fr on 16 and 17 December 2026 (868 script files, 172 write calls). The server sends what the website sends, and refuses what the website refuses.

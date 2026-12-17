@@ -15,7 +15,7 @@ import { LegalPlace, LoginError, NotConnected } from "./legalplace.js";
 import { connectPage } from "./connect-page.js";
 import { describeWrites, readSwitches, registerWrites, writeBriefing } from "./writes.js";
 
-const VERSION = "0.6.0";
+const VERSION = "0.6.1";
 
 // ---------- 1. Configuration ----------
 
@@ -30,8 +30,10 @@ if (!process.env.MCP_BEARER) {
 const cfg = {
   BEARER: process.env.MCP_BEARER.trim(),
   BASE: new URL(process.env.LP_API_BASE || "https://pro.legalplace.fr").origin,
-  PUBLIC_URL: process.env.PUBLIC_URL,           // optional: otherwise taken from the request (Railway sets the headers)
-  COMPANY_ID: process.env.LP_COMPANY_ID,        // optional: only if the account has several companies
+  // The address Claude and the user's browser reach, for sign-in links. Optional on Railway (its proxy says it);
+  // set it when hosting at home behind a tunnel, e.g. https://mac-mini.tail1234.ts.net. A trailing slash is fine.
+  PUBLIC_URL: process.env.PUBLIC_URL?.trim().replace(/\/+$/, "") || undefined,
+  COMPANY_ID: process.env.LP_COMPANY_ID?.trim() || undefined, // optional: only if the account has several companies
   PORT: Number(process.env.PORT ?? 3000),
   MAX_CHARS: 60_000,
 };
@@ -39,11 +41,13 @@ const cfg = {
 // Which writes are switched on (notes and categories unless switched off; the rest only if switched on).
 const writes = readSwitches(process.env);
 for (const w of writes.warnings) console.log(`warning: ${w}`);
+if (cfg.PUBLIC_URL && !/^https:\/\/[^/\s]+$/.test(cfg.PUBLIC_URL))
+  console.log(`warning: PUBLIC_URL=${cfg.PUBLIC_URL} should be an https:// address with no path, like https://mac-mini.tail1234.ts.net. Claude only connects over HTTPS.`);
 
 const lp = new LegalPlace({
   base: cfg.BASE,
   secret: cfg.BEARER,
-  dataDir: process.env.DATA_DIR,                 // a Railway volume: sessions survive restarts and deploys
+  dataDir: process.env.DATA_DIR?.trim() || undefined, // a volume (Railway or Docker): sessions survive restarts and updates. Trimmed: a settings file saved on Windows ends lines with \r
 });
 
 // ---------- 2. Endpoint allowlist, for the generic read tool ----------

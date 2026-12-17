@@ -2,7 +2,7 @@
 // renewal, a restart, a trusted-device sign-in and a sign-out, in three LegalPlace variants, then the writes:
 // the defaults (notes and categories on) and the optional ones, each with its switch.
 // Usage: npm test   (needs `npm run build` first; npm test does it)
-// Ports 4410-4414 (mock) and 3410-3414 (server). Prints one line per check and exits 1 if any fails.
+// Ports 4410-4415 (mock) and 3410-3416 (server). Prints one line per check and exits 1 if any fails.
 //
 // Antivirus note: some antivirus web shields (seen with Norton on Windows) rewrite local responses on paths
 // ending in /mcp, even over HTTPS, and every MCP check fails. Then run: E2E_PIPE=1 npm test
@@ -393,7 +393,26 @@ async function scenarioOptional() {
   } finally { await stop(s); await stop(m); rmSync(dir, { recursive: true, force: true }); }
 }
 
-// E2E_ONLY=D,E runs only those scenarios (A, A2, B, C, D, E). Default: all.
+// ---------- Scenario F: hosted at home, behind a tunnel, with PUBLIC_URL ----------
+async function scenarioHome() {
+  console.log("\n# F. Hosted at home behind a tunnel (PUBLIC_URL)");
+  const dir = mkdtempSync(join(tmpdir(), "lpmcp-")), M = 4415, S = 3415, base = `${SCHEME}://127.0.0.1:${S}`;
+  const m = await mock(M), s = await server(S, M, dir, { PUBLIC_URL: "https://mac-mini.example.ts.net/" });
+  let s2: Awaited<ReturnType<typeof server>> | undefined;
+  try {
+    const link = linkIn((await tool(base, "session_status")).text) ?? "";
+    check("sign-in link uses PUBLIC_URL, trailing slash dropped", link.startsWith("https://mac-mini.example.ts.net/connect?k="), link);
+    check("a correct PUBLIC_URL gives no warning", !s.log.some((l) => l.startsWith("warning:")), s.log.join(" | "));
+    const page = await (await fetch(link.replace("https://mac-mini.example.ts.net", `http://127.0.0.1:${S}`))).text();
+    const badPage = await (await fetch(`http://127.0.0.1:${S}/connect?k=forged`)).text();
+    const formShown = (p: string) => /id="fExp" hidden/.test(p) && !/id="fLogin" autocomplete="on" hidden/.test(p);
+    check("that link opens the sign-in form on this server (a forged link shows 'expired')", formShown(page) && !formShown(badPage));
+    s2 = await server(3416, M, mkdtempSync(join(tmpdir(), "lpmcp-")), { PUBLIC_URL: "http://192.168.1.20:3000" });
+    check("a PUBLIC_URL that is not https gets a warning", s2.log.some((l) => /warning: PUBLIC_URL=http:\/\/192\.168\.1\.20:3000 should be an https/.test(l)), s2.log.join(" | "));
+  } finally { if (s2) await stop(s2); await stop(s); await stop(m); rmSync(dir, { recursive: true, force: true }); }
+}
+
+// E2E_ONLY=D,E runs only those scenarios (A, A2, B, C, D, E, F). Default: all.
 const ONLY = (process.env.E2E_ONLY ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 const run = (key: string) => !ONLY.length || ONLY.includes(key);
 try {
@@ -403,6 +422,7 @@ try {
   if (run("C")) await scenarioWaf();
   if (run("D")) await scenarioDefaults();
   if (run("E")) await scenarioOptional();
+  if (run("F")) await scenarioHome();
 } catch (e) {
   failures++;
   console.log(`FAIL  test run crashed: ${(e as Error).message}`);
